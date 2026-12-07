@@ -8,13 +8,19 @@ from datetime import timedelta
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import MoenFloNABClient, MoenFloNABApiError, MoenFloNABMqttClient
 from .const import DOMAIN
+from .entity import active_alerts, device_display_name
 from .statistics import async_import_pump_statistics
 
 _LOGGER = logging.getLogger(__name__)
@@ -62,9 +68,164 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = coordinator
 
+    await coordinator.async_enable_critical_alerts(entry)
+
+    # Reconcile the device registry with the Moen account now and after every
+    # poll. Registered before the platforms' listeners, so a re-added monitor is
+    # moved onto its new DUID before entities are created for that DUID.
+    async_reconcile_devices(hass, entry, coordinator)
+
+    @callback
+    def _reconcile_after_poll() -> None:
+        if coordinator.reload_pending:
+            return
+        if async_reconcile_devices(hass, entry, coordinator):
+            # The old DUID's entities are still loaded under the entity IDs
+            # that now belong to the new DUID; reload to rebuild them.
+            async_reload_after_move(hass, entry, coordinator)
+
+    entry.async_on_unload(coordinator.async_add_listener(_reconcile_after_poll))
+
     # Forward to platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+    return True
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: ConfigEntry, device_entry: dr.DeviceEntry
+) -> bool:
+    """Allow deleting a device only once it is gone from the Moen account.
+
+    A device still in the account would come straight back with new entity IDs.
+    """
+    coordinator: MoenFloNABDataUpdateCoordinator | None = hass.data.get(DOMAIN, {}).get(
+        entry.entry_id
+    )
+    duids = {ident for domain, ident in device_entry.identifiers if domain == DOMAIN}
+    if coordinator is not None and duids & set(coordinator.data or {}):
+        return False
+    for duid in duids:
+        ir.async_delete_issue(hass, DOMAIN, f"device_removed_{duid}")
+        if coordinator is not None:
+            coordinator.forget_device(duid)
+    return True
+
+
+def _registry_devices_by_duid(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> dict[str, dr.DeviceEntry]:
+    """Return this entry's registry devices keyed by DUID."""
+    devices = {}
+    for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id):
+        for domain, ident in device.identifiers:
+            if domain == DOMAIN:
+                devices[ident] = device
+    return devices
+
+
+@callback
+def async_reload_after_move(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator: MoenFloNABDataUpdateCoordinator
+) -> None:
+    """Reload the entry after a device move; stop adding entities until then."""
+    coordinator.reload_pending = True
+    hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
+
+
+@callback
+def async_reconcile_devices(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator: MoenFloNABDataUpdateCoordinator
+) -> bool:
+    """Match registry devices to the devices now in the Moen account.
+
+    When a monitor is removed from the Moen app and set up again it gets a new
+    DUID. If exactly one device that has left the account has the same name,
+    its registry device and entities are moved to the new DUID before entities
+    are created for it, so entity IDs, history and settings carry over. Every
+    other device that has left the account gets a Repairs issue offering to
+    move it onto a current device or delete it.
+
+    Returns True when a device was moved.
+    """
+    data = coordinator.data or {}
+    if not data:
+        # An empty device list is more likely an API hiccup than every monitor
+        # being removed; entities are unavailable meanwhile, so wait.
+        return False
+    moved = False
+
+    registered = _registry_devices_by_duid(hass, entry)
+    orphans = {duid: dev for duid, dev in registered.items() if duid not in data}
+
+    for duid in data:
+        ir.async_delete_issue(hass, DOMAIN, f"device_removed_{duid}")
+        if duid in registered:
+            continue
+        name = device_display_name(duid, data[duid])
+        matches = [old for old, dev in orphans.items() if dev.name == name]
+        if len(matches) == 1:
+            old_duid = matches[0]
+            _LOGGER.info(
+                "Device %s (%s) was re-added in the Moen app as %s; moving its "
+                "entities to the new device ID",
+                name, old_duid, duid,
+            )
+            async_move_device(hass, coordinator, old_duid, duid)
+            del orphans[old_duid]
+            moved = True
+
+    for old_duid, device in orphans.items():
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            f"device_removed_{old_duid}",
+            is_fixable=True,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="device_removed",
+            translation_placeholders={"name": device.name_by_user or device.name or old_duid},
+            data={"entry_id": entry.entry_id, "old_duid": old_duid},
+        )
+    return moved
+
+
+@callback
+def async_move_device(
+    hass: HomeAssistant,
+    coordinator: MoenFloNABDataUpdateCoordinator,
+    old_duid: str,
+    new_duid: str,
+) -> bool:
+    """Move the registry device and entities of old_duid onto new_duid.
+
+    Any entities the new DUID already had are removed. If the platforms are
+    already loaded, the config entry must be reloaded afterwards so entities
+    are rebuilt on the moved registry entries.
+    """
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    old_device = dev_reg.async_get_device(identifiers={(DOMAIN, old_duid)})
+    if old_device is None:
+        return False
+
+    new_device = dev_reg.async_get_device(identifiers={(DOMAIN, new_duid)})
+    if new_device is not None:
+        # Removing the device also removes its entity registry entries.
+        dev_reg.async_remove_device(new_device.id)
+
+    for entity in er.async_entries_for_device(
+        ent_reg, old_device.id, include_disabled_entities=True
+    ):
+        if entity.platform == DOMAIN and entity.unique_id.startswith(f"{old_duid}_"):
+            ent_reg.async_update_entity(
+                entity.entity_id,
+                new_unique_id=new_duid + entity.unique_id[len(old_duid):],
+            )
+    dev_reg.async_update_device(old_device.id, new_identifiers={(DOMAIN, new_duid)})
+
+    coordinator.move_device_state(old_duid, new_duid)
+    ir.async_delete_issue(hass, DOMAIN, f"device_removed_{old_duid}")
     return True
 
 
@@ -102,6 +263,8 @@ class MoenFloNABDataUpdateCoordinator(DataUpdateCoordinator):
         self._pending_cycles = {}  # Transient mid-cycle detection state (not persisted)
         self._store = Store(hass, STORAGE_VERSION, STORAGE_KEY)  # Persistent storage for thresholds
         self._last_cycle_date = {}  # Most recent cycle date seen per device
+        self._migrations: list[str] = []  # One-time migrations already done
+        self.reload_pending = False  # Set while a reload after a device move is queued
 
     async def async_load_thresholds(self) -> None:
         """Load pump thresholds and distance history from persistent storage."""
@@ -109,6 +272,7 @@ class MoenFloNABDataUpdateCoordinator(DataUpdateCoordinator):
         if data:
             self._pump_thresholds = data.get("thresholds", {})
             self._distance_history = data.get("distance_history", {})
+            self._migrations = data.get("migrations", [])
             _LOGGER.info("Loaded pump thresholds for %d device(s) from storage", len(self._pump_thresholds))
             _LOGGER.info("Loaded distance history for %d device(s) from storage", len(self._distance_history))
             # Migrate from old scalar format (pump_on_distance/pump_off_distance) to history lists
@@ -126,10 +290,53 @@ class MoenFloNABDataUpdateCoordinator(DataUpdateCoordinator):
         """Save pump thresholds and distance history to persistent storage."""
         await self._store.async_save({
             "thresholds": self._pump_thresholds,
-            "distance_history": self._distance_history
+            "distance_history": self._distance_history,
+            "migrations": self._migrations,
         })
         _LOGGER.debug("Saved pump thresholds for %d device(s) to storage", len(self._pump_thresholds))
         _LOGGER.debug("Saved distance history for %d device(s) to storage", len(self._distance_history))
+
+    async def async_enable_critical_alerts(self, entry: ConfigEntry) -> None:
+        """Enable the Critical Alerts sensor once on existing installs.
+
+        It used to be disabled by default; it is now on so active critical
+        alerts reach the Maintenance dashboard. Only entities the integration
+        disabled are enabled; ones a user disabled stay off.
+        """
+        if "critical_alerts_enabled" in self._migrations:
+            return
+        ent_reg = er.async_get(self.hass)
+        for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+            if (
+                entity.unique_id.endswith("_critical_alerts")
+                and entity.disabled_by == er.RegistryEntryDisabler.INTEGRATION
+            ):
+                ent_reg.async_update_entity(entity.entity_id, disabled_by=None)
+                _LOGGER.info("Enabled %s", entity.entity_id)
+        self._migrations.append("critical_alerts_enabled")
+        await self.async_save_thresholds()
+
+    def move_device_state(self, old_duid: str, new_duid: str) -> None:
+        """Carry learned pump thresholds and history over to a new DUID.
+
+        The new DUID may already have a reading or two from polls before the
+        move; the old device's learned thresholds win unless the new one has
+        already confirmed pump cycles of its own.
+        """
+        old_thresholds = self._pump_thresholds.pop(old_duid, None)
+        if old_thresholds and not self._pump_thresholds.get(new_duid, {}).get("cycle_count"):
+            self._pump_thresholds[new_duid] = old_thresholds
+        old_history = self._distance_history.pop(old_duid, [])
+        new_history = old_history + self._distance_history.get(new_duid, [])
+        if new_history:
+            self._distance_history[new_duid] = new_history[-24:]
+        self.hass.async_create_task(self.async_save_thresholds())
+
+    def forget_device(self, duid: str) -> None:
+        """Drop stored state for a device deleted from Home Assistant."""
+        self._pump_thresholds.pop(duid, None)
+        self._distance_history.pop(duid, None)
+        self.hass.async_create_task(self.async_save_thresholds())
 
     async def _async_update_data(self):
         """Fetch data from API."""
@@ -266,9 +473,13 @@ class MoenFloNABDataUpdateCoordinator(DataUpdateCoordinator):
                                 "alerts", device_data["info"].get("alerts")
                             )
 
-                            # Track water distance for threshold calculation
+                            device_data["last_reading"] = mqtt_client.last_reading_time
+
+                            # Track water distance for threshold calculation.
+                            # -1 means the monitor can't read its water sensor;
+                            # feeding it in would look like a pump cycle.
                             distance = reported.get("crockTofDistance")
-                            if distance is not None:
+                            if isinstance(distance, (int, float)) and distance >= 0:
                                 # Detect pump events for threshold learning
                                 self._detect_pump_events(device_duid, distance)
 
@@ -458,6 +669,14 @@ class MoenFloNABDataUpdateCoordinator(DataUpdateCoordinator):
                 # Implement adaptive polling based on alert state
                 self._update_poll_interval(device_duid, device_data)
 
+            # Close MQTT connections for devices no longer in the account
+            for gone in [d for d in self.mqtt_clients if d not in data]:
+                try:
+                    await self.mqtt_clients.pop(gone).disconnect()
+                    _LOGGER.info("Device %s left the Moen account; closed its MQTT connection", gone)
+                except Exception as err:
+                    _LOGGER.debug("Error disconnecting MQTT for removed device %s: %s", gone, err)
+
             # Mark first refresh as complete
             if self._first_refresh:
                 self._first_refresh = False
@@ -503,27 +722,11 @@ class MoenFloNABDataUpdateCoordinator(DataUpdateCoordinator):
         # Apply hard limits
         calculated_interval = max(MIN_POLL_INTERVAL, min(calculated_interval, MAX_POLL_INTERVAL))
 
-        # Check for unacknowledged critical or warning alerts
-        alerts = device_data.get("info", {}).get("alerts")
-        if not isinstance(alerts, dict):
-            alerts = {}
-
-        notification_metadata = device_data.get("notification_metadata", {})
-        has_non_info_alert = False
-
-        for alert_id, alert_data in alerts.items():
-            state = alert_data.get("state", "")
-            # Only check unacknowledged alerts (matches mobile app behavior)
-            if "unlack" in state:
-                # Get severity from alert data (v2 API) or metadata
-                severity = alert_data.get("severity", "").lower()
-                if not severity and alert_id in notification_metadata:
-                    severity = notification_metadata[alert_id].get("severity", "").lower()
-
-                # Only cap polling for critical or warning severity
-                if severity in ["critical", "warning"]:
-                    has_non_info_alert = True
-                    break
+        # Poll faster while a critical or warning condition is active
+        has_non_info_alert = any(
+            alert.severity in ("critical", "warning")
+            for alert in active_alerts(device_data)
+        )
 
         # Apply alert override
         if has_non_info_alert:
