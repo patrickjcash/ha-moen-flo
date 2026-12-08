@@ -762,6 +762,8 @@ class MoenFloNABActiveAlertSensor(MoenFloNABSensorBase):
             attrs["severity"] = shown[0].severity
             attrs["alert_id"] = shown[0].id
             attrs["since"] = shown[0].timestamp
+            if shown[0].text:
+                attrs["text"] = shown[0].text
         cleared = sorted(
             (
                 a for a in iter_alerts(self.device_data)

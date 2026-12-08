@@ -583,6 +583,7 @@ class MoenFloNABClient:
                 notification_map[event_id] = {
                     "title": title,
                     "severity": severity,
+                    "text": event.get("text", ""),
                 }
 
         _LOGGER.debug(

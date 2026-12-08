@@ -21,21 +21,37 @@ BINARY_SENSOR_POWER = "power"
 # Device Classes
 DEVICE_CLASS_WATER_LEVEL = "distance"
 
-# Alert Code Mappings (from decompiled Moen app strings.xml and API exploration)
-# These are the common NAB (Sump Pump Monitor) alert codes
-ALERT_CODES = {
-    "218": "Backup Test Scheduled",  # Backup pump test scheduled
-    "224": "Unknown Alert",  # Found in API but not in app strings - appears with args
-    "250": "Water Detected",  # Critical - Remote sensing cable detected water
-    "252": "Water Was Detected",  # Warning - Water no longer detected
-    "254": "Critical Flood Risk",  # Critical flood level
-    "256": "High Flood Risk",  # High water level
-    "258": "Primary Pump Failed",  # Primary pump failed to engage
-    "260": "Backup Pump Failed",  # Backup pump failed to engage
-    "262": "Primary Pump Lagging",  # Primary pump can't keep up
-    "264": "Backup Pump Lagging",  # Backup pump can't keep up
-    "266": "Backup Pump Test Failed",  # Backup pump test failed
-    "268": "Power Outage",  # Device on battery power
-    "298": "Main Pump Not Stopping",  # Main pump continues running (from alert 224 args)
-    "299": "High Water Level",  # High water level (from alert 224 args)
+# Alert and event IDs for the NAB (sump pump monitor), with Moen's title and
+# severity. The fallback when neither the v2 alerts API nor the event log gives
+# a title. Checked against live event logs and the v2 alerts API (2026-12-08);
+# see API_DOCUMENTATION.md for sources. tests/catalog_alert_ids.py compares
+# this table with what an account's devices report.
+ALERT_CODES: dict[str, dict[str, str]] = {
+    "218": {"title": "Backup Test Scheduled", "severity": "info"},
+    "224": {"title": "High Water Level", "severity": "warning"},
+    "225": {"title": "Normal Water Level", "severity": "info"},
+    "232": {"title": "Overflow Water Level", "severity": "critical"},
+    "236": {"title": "Sensor Too Close", "severity": "critical"},
+    # 250/252 drive the Water Detection sensor; not yet seen in a live log.
+    "250": {"title": "Water Detected", "severity": "critical"},
+    "252": {"title": "Water Was Detected", "severity": "warning"},
+    "254": {"title": "Critical Flood Risk", "severity": "critical"},
+    "256": {"title": "High Flood Risk", "severity": "critical"},
+    "258": {"title": "Flood Risk", "severity": "warning"},
+    "259": {"title": "Flood Risk Cleared", "severity": "info"},
+    "260": {"title": "Main Pump Failed", "severity": "critical"},
+    "261": {"title": "Main Pump Reset", "severity": "info"},
+    "262": {"title": "Main Pump Overwhelmed", "severity": "critical"},
+    "263": {"title": "Main Pump Recovered", "severity": "info"},
+    "266": {"title": "Main Pump Not Stopping", "severity": "warning"},
+    "267": {"title": "Main Pump Stops Normally", "severity": "info"},
+    "268": {"title": "Backup Pump Failed", "severity": "critical"},
+    "269": {"title": "Backup Pump Reset", "severity": "info"},
+    "301": {"title": "Water Level Sensor Communication Lost", "severity": "critical"},
+    "302": {"title": "Water Level Sensor Communication Restored", "severity": "info"},
+    "303": {"title": "Faulty Sensor Installation", "severity": "critical"},
+    "304": {"title": "Faulty Sensor Corrected", "severity": "info"},
+    "1718": {"title": "Main Power Lost", "severity": "warning"},
+    "2802": {"title": "Network Connected", "severity": "info"},
+    "2803": {"title": "Device Lost", "severity": "critical"},
 }
