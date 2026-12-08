@@ -1,29 +1,29 @@
 # Moen Smart Sump Pump Monitor - Home Assistant Integration
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg?style=for-the-badge)](https://github.com/custom-components/hacs)
+[![Marketplace](https://img.shields.io/badge/Marketplace-custom%20repository-orange.svg?style=for-the-badge)](https://www.home-assistant.io/integrations/marketplace/)
 ![GitHub Release](https://img.shields.io/github/v/release/patrickjcash/ha-moen-flo?style=for-the-badge)
-![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.1%2B-blue.svg?style=for-the-badge)
+![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.11%2B-blue.svg?style=for-the-badge)
 ![License](https://img.shields.io/github/license/patrickjcash/ha-moen-flo?style=for-the-badge)
 ![IoT Class](https://img.shields.io/badge/IoT%20Class-Cloud%20Polling-blue.svg?style=for-the-badge)
 
-A custom Home Assistant integration for the Moen Smart Sump Pump Monitor (model S2000ESUSA), providing real-time monitoring of water levels, temperature, humidity, pump health, and system status.
+A custom Home Assistant integration for the Moen Smart Sump Pump Monitor (model S2000ESUSA): water level, pump cycles, alerts, temperature, humidity, battery and connectivity.
 
 > **Note:** This device was previously branded as "Moen Flo Smart Sump Pump Monitor". The product line has been rebranded to simply "Moen Smart Sump Pump Monitor".
 
 > **⚠️ IMPORTANT DISCLAIMER**
 > This is an **unofficial integration** provided for **informational purposes only**. It may stop working at any time and should **NOT** be relied upon as a safety-critical monitoring system. See full [Disclaimer](#disclaimer) below. **Use at your own risk.**
 
-## What's New in v2.5.0
+## What's New in v2.5
 
 🚨 **Alerts on the Maintenance dashboard**
 
 - **Critical Alerts** is on by default, so an active critical alert puts the monitor on Home Assistant's Maintenance dashboard
-- **Active Alert** lists every active alert in plain English (e.g. "Main Pump Failed, Backup Pump Failed"), with the full list and a `count` in its attributes
+- **Active Alert** lists every active alert in plain English (e.g. "Main Pump Failed, Backup Pump Failed"), with Moen's explanation of what to do in its `text` attribute
 - Cleared alerts no longer count as active
 
 🔌 **Offline and removed monitors**
 
-- While a monitor is offline, its readings show as unavailable instead of old values; the new **Last Reading** sensor shows when it last reported
+- While a monitor is offline, its readings show as unavailable instead of old values; the **Last Reading** sensor shows when it last reported
 - A monitor removed from the Moen account no longer reports false states such as AC power off
 
 ♻️ **Device lifecycle**
@@ -32,7 +32,7 @@ A custom Home Assistant integration for the Moen Smart Sump Pump Monitor (model 
 - A monitor removed from the Moen app and set up again keeps its device, entity IDs and history instead of getting `_2` duplicates
 - Devices that left the account show up in **Settings → Repairs** and can be deleted from the device page
 
-⚠️ **Breaking change:** the **Active Alerts** count sensor (`sensor.{device}_active_alerts`) is removed. Use `binary_sensor.{device}_critical_alerts` or `sensor.{device}_active_alert` instead.
+⚠️ **Breaking change in 2.5.0:** the **Active Alerts** count sensor (`sensor.{device}_active_alerts`) is removed. Use `binary_sensor.{device}_critical_alerts` or `sensor.{device}_active_alert` instead.
 
 See the [CHANGELOG](CHANGELOG.md) for complete details.
 
@@ -40,189 +40,135 @@ See the [CHANGELOG](CHANGELOG.md) for complete details.
 
 ### Sensors (enabled by default)
 - **Critical Alerts** - Problem binary sensor, ON while a critical alert is active; puts the monitor on Home Assistant's Maintenance dashboard
-- **Active Alert** - Every active critical and warning alert as text, most severe first (e.g. "Main Pump Failed, Backup Pump Failed"), or "None"; attributes include the full alert list with severity and timestamps
-- **Last Pump Cycle** - Timestamp of the last pump cycle with detailed water in/out data
-- **Next Pump Cycle** - Timestamp of the Moen backend's estimated next cycle
-- **Water Level** - Basin fullness percentage (0–100%)
-  - 100% = basin full (pump about to start), 0% = basin empty (pump just finished)
-  - Computed from a sliding window median of the last 20 pump cycles; tolerates outliers and self-corrects without manual intervention
-- **Temperature** - Ambient temperature in the sump pit
-- **Humidity** - Relative humidity in the sump pit (%)
+- **Active Alert** - Every active critical and warning alert as text, most severe first (e.g. "Main Pump Failed, Backup Pump Failed"), or "None"
+- **Last Pump Cycle** - When the pump last ran, with water in/out details for that cycle
+- **Next Pump Cycle** - When Moen expects the pump to run next
+- **Water Level** - How full the basin is, 0–100%: 100% is where the pump turns on, 0% is where it turns off. The on and off levels are learned from the last 20 pump cycles (a median, so odd readings don't throw it off)
+- **Water Detection** - Binary sensor for the optional remote sensing cable (moisture sensor)
+- **Temperature** - Ambient temperature at the monitor
+- **Humidity** - Relative humidity at the monitor (%)
 
 ### Sensors (disabled by default)
 - **Warning Alerts** - Problem binary sensor, ON while a warning alert is active
-- **Flood Risk** - Binary sensor, reflects the device's flood risk assessment (OFF when the backend reports `normal` or `unknown`, ON otherwise)
-- **Water Detection** - Binary sensor, detects water via the remote sensing cable (moisture sensor)
+- **Flood Risk** - Binary sensor for Moen's own flood risk assessment (OFF when Moen reports `normal` or `unknown`, ON otherwise)
 
-### Diagnostic Sensors (enabled by default)
-- **Battery** - Battery percentage and remaining life
-- **WiFi Signal** - WiFi RSSI in dBm
-- **Connectivity** - Device online/offline status
-- **AC Power** - ON when device is on AC power, OFF when on battery backup
+### Diagnostic sensors (enabled by default)
+- **Battery** - Monitor battery percentage
+- **WiFi Signal** - WiFi signal strength in dBm
+- **Connectivity** - Whether Moen reports the monitor online
+- **AC Power** - ON on mains power, OFF when running on its battery
 - **Last Reading** - When the monitor last reported a water level reading
 
 While the monitor is offline, its readings show as unavailable rather than old values. Connectivity and the alert sensors stay available.
 
-### Diagnostic Sensors (disabled by default)
-- **Water Distance** - Raw distance from ToF sensor to water surface in mm
-- **Daily Pump Capacity** - Percentage of daily pump capacity used
-- **Estimated Pump On Distance** / **Estimated Pump Off Distance** - Sliding window median thresholds; include `history_mm` attribute with the last 20 raw readings
-- **Polling Period** - Current adaptive polling interval in seconds
-- **Pump Cycles Last 15 Minutes** - Recent cycle count (drives adaptive polling)
-- **Primary/Backup Pump Manufacturer, Model, Install Date** - Pump configuration data
-- **Basin Diameter** - Sump pit diameter
-- **Backup Pump Test Frequency, Battery Requires Water, Installed** - Backup pump configuration
+### Diagnostic sensors (disabled by default)
+- **Water Distance** - Distance from the sensor to the water surface
+- **Daily Pump Capacity** - Percentage of the pump's daily capacity used
+- **Estimated Pump On Distance** / **Estimated Pump Off Distance** - The learned pump on/off levels behind Water Level; the `history_mm` attribute has the last 20 readings
+- **Polling Period** - Current polling interval in seconds
+- **Pump Cycles Last 15 Minutes** - Recent cycle count, which speeds up polling
+- **Primary/Backup Pump Manufacturer, Model, Install Date**, **Basin Diameter**, **Backup Pump Test Frequency, Battery Requires Water, Installed** - Equipment details entered in the Moen app
 
-### Buttons (diagnostic, disabled by default)
-- **Reset Primary Pump Status** - Clears Pathway 2 pump alerts (e.g. "Main Pump Not Stopping")
-- **Reset Backup Pump Status** - Same for backup pump (only shown if backup pump is configured)
-- **Dismiss Alerts** - Acknowledges all dismissible active alerts
+### Buttons (disabled by default)
+- **Dismiss Alerts** - Acknowledges all active alerts that Moen allows to be dismissed
+- **Reset Primary Pump Status** - Clears pump alerts that can't be dismissed, such as "Main Pump Not Stopping" (the app's View Device → Primary Pump → Reset Status)
+- **Reset Backup Pump Status** - The same for the backup pump (only when a backup pump is configured)
 
-### Long-Term Statistics
-- **Pump Volume Statistics** - Automatically imported for Energy Dashboard integration
-  - **Three separate statistics**: Total Pump Volume, Primary Pump Volume, Backup Pump Volume
-  - Track primary and backup pump usage independently
-  - Historical pump volume with per-cycle granularity
-  - Enables daily/weekly/monthly graphs
-  - View in Energy Dashboard under "Water" category
-  - Backfills weeks of historical data on first load
-  - **See [Viewing Pump Volume Statistics](#viewing-pump-volume-statistics) below for access instructions**
-
+### Pump Volume History
+Long-term statistics of the water pumped out, per cycle: total, primary pump only, and cycles where Moen reports the backup pump ran. See [Pump Volume Statistics](#pump-volume-statistics).
 
 ## Installation
 
 ### Prerequisites
-- Home Assistant 2024.1 or newer
+- Home Assistant 2025.11 or newer
 - A Moen Smart Sump Pump Monitor (S2000ESUSA) registered to your Moen account
 - Your Moen account email and password
 
-### Method 1: HACS (Recommended)
+### Method 1: Marketplace (Recommended)
 
-HACS (Home Assistant Community Store) makes installation and updates easy.
+Since Home Assistant 2026.11, community integrations are installed from the **Marketplace** (formerly HACS) under **Settings → Marketplace**. This integration isn't in the default list yet, so add it from its link:
 
-> **Note:** This integration is not yet published in the HACS default repository. You need to add it as a **custom repository** first.
+[![Open your Home Assistant instance and open a repository inside the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=patrickjcash&repository=ha-moen-flo&category=integration)
 
-1. **Install HACS** (if not already installed)
-   - Follow the official HACS installation guide: https://hacs.xyz/docs/setup/download
-   - Restart Home Assistant after HACS installation
+Click the button above, OR:
+1. Go to **Settings → Marketplace**
+2. Select **Add from link** (upper right)
+3. Under **GitHub link**, enter `patrickjcash/ha-moen-flo` and select **Add**. If asked for the **Type**, choose **Integration**
+4. Open the repository and install it
+5. Restart Home Assistant
 
-2. **Add Custom Repository**
+**Beta versions:** stable releases are installed by default. To get betas, open **Settings → Devices & services → Marketplace**, find this repository's device, enable its **Pre-release** switch entity and turn it on.
 
-   [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=patrickjcash&repository=ha-moen-flo&category=integration)
-
-   Click the badge above to add this repository to HACS directly, OR:
-   - Open HACS in Home Assistant
-   - Click the three dots menu (⋮) in the top right
-   - Select "Custom repositories"
-   - Add this repository URL: `https://github.com/patrickjcash/ha-moen-flo`
-   - Select category: "Integration"
-   - Click "Add"
-
-3. **Install Integration**
-   - In HACS, search for "Moen Smart Sump Pump Monitor"
-   - Click on the integration
-   - Click "Download"
-   - Restart Home Assistant
+**Home Assistant 2025.11 to 2026.10:** use HACS instead. In HACS, open the three dots menu (⋮) → **Custom repositories**, add `https://github.com/patrickjcash/ha-moen-flo` with category **Integration**, then download **Moen Smart Sump Pump Monitor** and restart. Updating Home Assistant to 2026.11 or later moves HACS installs to the Marketplace automatically.
 
 ### Method 2: Manual Installation
 
-1. **Download Files**
-   ```bash
-   cd /config
-   git clone https://github.com/patrickjcash/ha-moen-flo.git
-   ```
-
-2. **Copy Files**
-   ```bash
-   cp -r ha-moen-flo/custom_components/moen_sump_pump /config/custom_components/
-   ```
-
-   Your directory structure should look like:
-   ```
-   config/
-   ├── custom_components/
-   │   └── moen_sump_pump/
-   │       ├── __init__.py
-   │       ├── manifest.json
-   │       ├── api.py
-   │       ├── config_flow.py
-   │       ├── sensor.py
-   │       ├── binary_sensor.py
-   │       ├── const.py
-   │       └── strings.json
-   ```
-
-3. **Restart Home Assistant**
+1. Download the [latest release](https://github.com/patrickjcash/ha-moen-flo/releases/latest) and copy its `custom_components/moen_sump_pump` folder (the whole folder) into your Home Assistant `config/custom_components/` folder
+2. Restart Home Assistant
 
 ## Configuration
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=moen_sump_pump)
 
-1. Click the badge above to add the integration directly, OR navigate to **Settings** → **Devices & Services**
-2. Click the **+ Add Integration** button
+1. Click the button above to add the integration directly, OR go to **Settings** → **Devices & services**
+2. Select **+ Add Integration**
 3. Search for "Moen Smart Sump Pump Monitor"
 4. Enter your Moen account email and password
-5. Click **Submit**
+5. Select **Submit**
 
-The integration will automatically discover your devices and create all sensors.
+The integration finds every monitor on your Moen account and creates its entities. Monitors you add to the account later appear automatically.
 
 ### Verification
 
-After setup, verify all entities are created:
+After setup, each monitor's device page should show:
 
-**Sensors (enabled by default):**
+**Sensors:**
 - `binary_sensor.{device}_critical_alerts`
 - `sensor.{device}_active_alert`
 - `sensor.{device}_last_pump_cycle`
 - `sensor.{device}_next_pump_cycle`
 - `sensor.{device}_water_level`
+- `binary_sensor.{device}_water_detection`
 - `sensor.{device}_temperature`
 - `sensor.{device}_humidity`
 
-**Diagnostic Sensors (enabled by default):**
+**Diagnostic:**
 - `binary_sensor.{device}_connectivity`
 - `binary_sensor.{device}_ac_power`
 - `sensor.{device}_battery`
 - `sensor.{device}_wifi_signal`
+- `sensor.{device}_last_reading`
 
-Wait 5 minutes for the first update cycle, then verify sensor values match what you see in the Moen mobile app.
+Water Level needs a few pump cycles to learn the pump's on and off levels before it shows a percentage.
 
 ## Usage
 
-### Monitoring Water Levels
-The water level sensor reports the distance from the sensor to the water surface in millimeters. A lower value means the water level is higher (closer to the sensor).
+### Water Level and Water Distance
+**Water Level** shows how full the basin is between the pump's learned off level (0%) and on level (100%). Its attributes include `current_distance_mm`, `pump_on_distance_mm`, `pump_off_distance_mm` and `observation_count`.
 
-**Important Attributes:**
-- `distance_cm` - Distance in centimeters for easier reading
-- `water_trend` - rising/stable/receding
-- `flood_risk` - Current flood risk level
-- `basin_diameter_inches` - Diameter of the sump pit (inches)
-- `basin_diameter_mm` - Diameter of the sump pit (millimeters)
+**Water Distance** (disabled by default) is the raw reading: the distance from the sensor down to the water, so a smaller value means higher water. Its attributes include `water_trend` (rising/stable/receding), `flood_risk`, and the basin diameter.
 
-### Pump Health Monitoring
-The Daily Pump Capacity sensor shows what percentage of the pump's daily capacity has been used. This helps identify if your pump is being overworked.
+Both are unavailable while the monitor can't read its water level sensor (alert 301), or when the last reading is more than 15 minutes old.
 
-### Detailed Cycle Data
-The Last Pump Cycle sensor now includes comprehensive data about each pump operation:
-- **Water In Rate** - How fast water is entering the basin (gallons per minute)
-- **Water In Duration** - How long water was filling
-- **Water Out Volume** - Exact gallons pumped out
-- **Water Out Duration** - How long the pump ran
-- **Backup Pump Status** - Whether backup pump was engaged
+### Pump Cycles
+The **Last Pump Cycle** sensor's attributes describe the most recent cycle:
+- `water_in_rate` - How fast water came in while the basin filled
+- `water_in_duration` - How long the basin took to fill
+- `water_out_volume` - Water pumped out
+- `water_out_duration` - How long the pump ran
+- `backup_pump_ran` - Whether Moen reports the backup pump ran
 
-### Flood Risk Detection
-The Flood Risk binary sensor (disabled by default) reflects Moen's own flood risk assessment of the basin, from the device's AWS IoT Shadow. It is off while Moen reports the risk as "normal" or "unknown", and on for any other value. Its attributes include the water level, water trend and both pump states.
+Moen works these out from the water level, so a misplaced or obstructed sensor can produce odd cycles, including false backup pump runs.
+
+**Daily Pump Capacity** (disabled by default) shows how much of the pump's daily capacity has been used, which helps spot a pump that's working too hard.
+
+### Flood Risk
+The **Flood Risk** binary sensor (disabled by default) reflects Moen's own flood risk assessment of the basin. It is off while Moen reports the risk as "normal" or "unknown", and on for any other value. Its attributes include the water level, water trend and both pump states.
 
 For alerts, use **Critical Alerts** and **Active Alert** (see [Alert Monitoring](#alert-monitoring)).
 
 ### Water Detection
-The Water Detection binary sensor monitors the optional remote sensing cable (moisture sensor). This is separate from the water level sensor in the sump pit. The sensing cable can detect water in areas away from the sump pit, such as:
-- Floor drains
-- Water heater pans
-- Under washing machines
-- Basement floors
-
-When water contacts the sensing cable, the sensor will turn ON and remain ON until the water is cleared.
+The **Water Detection** binary sensor reports the optional remote sensing cable, which detects water away from the sump pit, such as at a floor drain, water heater or washing machine. It turns ON when the cable detects water and back OFF when Moen reports the water is gone. It's separate from the water level sensor in the pit.
 
 ### Alert Monitoring
 An alert counts as active while its condition is occurring, whether or not you've acknowledged it in the Moen app. Once the condition clears it stops counting, even if it's still in the app's list. Suppressed alerts don't count.
@@ -235,6 +181,8 @@ The Active Alert attributes give the details:
 - `alerts`: every active alert (info included) with its ID, description, severity, timestamp, state and, when Moen gives one, its `text`
 - `severity`, `alert_id`, `since`, `text`: the most severe alert; `text` is Moen's explanation, which often says what to do (for example "Raise sensor 3 to 4 inches above highest safe water level then press Settings->Equipment Change.")
 - `recent_cleared_alerts`: up to 5 alerts whose condition has cleared, for context
+
+Some alerts can't be dismissed and clear only when the problem is fixed. Moen's `text` says what fixes it.
 
 **Confirmed Alert Codes** (critical and warning; the info events that mark a problem clearing, such as 259 Flood Risk Cleared, are in [API_DOCUMENTATION.md](API_DOCUMENTATION.md#alert-id-reference)):
 - 218: Backup Test Scheduled (info, `dismiss: false`)
@@ -255,262 +203,111 @@ The Active Alert attributes give the details:
 - 1718: Main Power Lost (warning, `dismiss: false`)
 - 2803: Device Lost (critical)
 
-Unknown alert codes are displayed as "Alert {code}" with full details preserved for troubleshooting.
+Alert codes not in this list are shown as "Alert {code}", with Moen's own title and text when it sends them.
 
-### Diagnostic Sensors
-Diagnostic sensors are automatically hidden in the UI but can be accessed through:
-1. **Device Page**: Go to Settings → Devices & Services → Moen Flo NAB → Select your device
-2. **Enable in UI**: Click on a diagnostic entity and enable "Show in UI" if you want it visible
+### Diagnostic and Disabled Entities
+Diagnostic entities are listed under **Diagnostic** on the monitor's device page (**Settings → Devices & services → Moen Smart Sump Pump Monitor**, then the device). Entities that are disabled by default are hidden there; to use one, open it, select the settings (gear) icon and turn on **Enabled**.
 
-These sensors are useful for:
-- Monitoring device connectivity and WiFi strength
-- Tracking battery health and remaining backup power
-- Viewing active device alerts and system status
-- Troubleshooting connection issues
+### Pump Volume Statistics
+The integration records how much water each pump cycle moved as long-term statistics, three per monitor:
+- **{device} Total Pump Volume** - every pump cycle
+- **{device} Primary Pump Volume** - cycles where only the primary pump ran
+- **{device} Backup Pump Volume** - cycles where Moen reports the backup pump ran
 
-### Viewing Pump Volume Statistics
-
-The integration automatically imports pump volume history as **long-term statistics**, which enables historical tracking and graphing. Statistics are stored separately from sensors and accessed differently.
-
-**Three separate statistics are available:**
-- **Total Pump Volume** - All pump cycles combined
-- **Primary Pump Volume** - Only cycles where primary pump ran alone
-- **Backup Pump Volume** - Only cycles where backup pump engaged
-
-#### Where to Find Statistics:
-
-**Option 1: Energy Dashboard (Recommended)**
-1. Navigate to **Settings** → **Dashboards** → **Energy**
-2. Click **Add Consumption** in the Water section
-3. Select the statistic(s) for your device (e.g., `Sump Pump Total Pump Volume`, `Sump Pump Primary Pump Volume`, `Sump Pump Backup Pump Volume`)
-4. View daily, weekly, monthly, or yearly pump usage
-5. Compare primary vs backup pump activity over time
-
-**Option 2: History Panel**
-1. Navigate to **History** (sidebar or `/history`)
-2. Click the entity selection dropdown
-3. Search for your device name (e.g., "Sump Pump")
-4. Select the **statistic** (not sensor) - it will have a chart icon
-5. Adjust time range to view historical data
-
-**Option 3: Statistics Graph Card**
-Add a Statistics Graph card to any dashboard:
-```yaml
-type: statistics-graph
-entities:
-  - sensor.sump_pump_water_volume
-stat_types:
-  - sum
-period: day
-```
-
-**Option 4: Developer Tools**
-1. Navigate to **Developer Tools** → **Statistics**
-2. Search for your device name or "pump_volume"
-3. View raw statistics data and metadata
-
-#### Important Notes:
-- **Statistics ≠ Sensors**: Statistics are stored in Home Assistant's long-term recorder database, separate from sensor entities
-- **Search by Device Name**: Look for your device name (e.g., "Sump Pump Water Volume"), not "pump_volume"
-- **Reload Integration**: After first installation, reload the integration to trigger statistics import
-- **Historical Data**: The integration automatically backfills weeks of historical pump cycles on first load
-- **Incremental Updates**: New pump cycles are automatically added to statistics during each update
+These are statistics, not entities: they don't appear in the entity list. To chart one, add a **Statistics graph** card to a dashboard and pick it by name in the card editor, with the **Change** stat type and a daily or weekly period. Their IDs look like `moen_sump_pump:{device_uuid}_pump_volume` (`_primary_pump_volume`, `_backup_pump_volume`), and **Tools → Statistics** lists them.
 
 ### Automations
 
-#### Example: Alert Notification (Any Issue)
+These examples use Home Assistant's automation YAML; paste one into a new automation with **Edit in YAML**. Replace `north_sump_monitor` with your device's entity ID prefix, and `notify.mobile_app_your_phone` with your phone's notify action.
+
+#### Critical alert
 ```yaml
-automation:
-  - alias: "Sump Pump Alert Detected"
-    trigger:
-      - platform: state
-        entity_id: binary_sensor.sump_pump_flood_risk
-        to: "on"
-    action:
-      - service: notify.mobile_app
-        data:
-          title: "⚠️ Sump Pump Alert!"
-          message: "{{ states('sensor.sump_pump_active_alert') }}"
-          data:
-            priority: high
+alias: "Sump pump critical alert"
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.north_sump_monitor_critical_alerts
+    to: "on"
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "🚨 Sump pump problem"
+      message: >-
+        {{ states('sensor.north_sump_monitor_active_alert') }}.
+        {{ state_attr('sensor.north_sump_monitor_active_alert', 'text') or '' }}
+mode: single
 ```
 
-#### Example: Critical Alert
+#### Water detected by the sensing cable
 ```yaml
-automation:
-  - alias: "Sump Pump Critical Alert"
-    trigger:
-      - platform: state
-        entity_id: binary_sensor.sump_pump_critical_alerts
-        to: "on"
-    action:
-      - service: notify.mobile_app
-        data:
-          title: "🚨 Sump pump problem"
-          message: "{{ states('sensor.sump_pump_active_alert') }} - Check immediately!"
-          data:
-            priority: high
-            tag: "sump_critical"
+alias: "Water detected by sensing cable"
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.north_sump_monitor_water_detection
+    to: "on"
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "💧 Water detected"
+      message: "The remote sensing cable has detected water"
+mode: single
 ```
 
-#### Example: Water Detection Alert
+#### Power loss
 ```yaml
-automation:
-  - alias: "Water Detected by Sensing Cable"
-    trigger:
-      - platform: state
-        entity_id: binary_sensor.sump_pump_water_detection
-        to: "on"
-    action:
-      - service: notify.mobile_app
-        data:
-          title: "💧 Water Detected!"
-          message: "Remote sensing cable has detected water"
-          data:
-            priority: high
+alias: "Sump pump monitor on battery"
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.north_sump_monitor_ac_power
+    to: "off"
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "⚡ Sump pump power loss"
+      message: "The sump pump monitor lost mains power and is running on its battery"
+mode: single
 ```
 
-#### Example: Pump Overwork Warning
+#### Freeze risk
 ```yaml
-automation:
-  - alias: "Sump Pump Overworked"
-    trigger:
-      - platform: numeric_state
-        entity_id: sensor.sump_pump_daily_pump_capacity
-        above: 75
-    action:
-      - service: notify.mobile_app
-        data:
-          title: "Pump Running Frequently"
-          message: "Sump pump has used {{ states('sensor.sump_pump_daily_pump_capacity') }}% of daily capacity"
+alias: "Sump pit freeze risk"
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.north_sump_monitor_temperature
+    below: 40
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "🥶 Freeze risk"
+      message: "Sump pit temperature is {{ states('sensor.north_sump_monitor_temperature') }}°"
+mode: single
 ```
 
-#### Example: Power Loss Alert
-```yaml
-automation:
-  - alias: "Sump Pump Power Loss"
-    trigger:
-      - platform: state
-        entity_id: binary_sensor.sump_pump_ac_power
-        to: "off"
-    action:
-      - service: notify.mobile_app
-        data:
-          title: "⚡ Sump Pump Power Loss"
-          message: "Sump pump is running on battery backup"
-```
+## How It Works
 
-#### Example: Temperature Monitoring
-```yaml
-automation:
-  - alias: "Sump Pit Temperature Alert"
-    trigger:
-      - platform: numeric_state
-        entity_id: sensor.sump_pump_temperature
-        below: 40
-    action:
-      - service: notify.mobile_app
-        data:
-          title: "🥶 Low Temperature Alert"
-          message: "Sump pit temperature is {{ states('sensor.sump_pump_temperature') }}°F - freeze risk"
-```
+The integration talks to the same cloud service as the Moen app, signing in with your Moen account. Each update reads the monitor's live readings through Moen's AWS IoT connection (falling back to Moen's REST API), plus its pump cycles, alerts and environment data.
 
-#### Example: Low Battery Alert
-```yaml
-automation:
-  - alias: "Sump Pump Low Battery"
-    trigger:
-      - platform: numeric_state
-        entity_id: sensor.sump_pump_battery
-        below: 20
-    action:
-      - service: notify.mobile_app
-        data:
-          title: "🔋 Low Battery Alert"
-          message: "Sump pump monitor battery is at {{ states('sensor.sump_pump_battery') }}%"
-```
+**Polling:** every 5 minutes when the pump is quiet. While the pump is cycling often it polls faster (down to every 10 seconds), and at least every 60 seconds while a critical or warning alert is active.
 
-#### Example: WiFi Connection Issue
-```yaml
-automation:
-  - alias: "Sump Pump WiFi Weak Signal"
-    trigger:
-      - platform: numeric_state
-        entity_id: sensor.sump_pump_wifi_signal
-        below: -80
-        for:
-          minutes: 10
-    action:
-      - service: notify.mobile_app
-        data:
-          title: "📶 Weak WiFi Signal"
-          message: "Sump pump monitor has weak WiFi signal ({{ states('sensor.sump_pump_wifi_signal') }} dBm)"
-```
-
-## API Details
-
-This integration uses the Moen API with AWS Cognito authentication. The API backend is shared with the "Flo" branded devices but uses a different authentication pool.
-
-> **Developer Note:** The API internally uses the term "NAB" (Network Attached Basin) for this device type in endpoint names and identifiers. This is not user-facing and is maintained in the code for clarity when working with the API.
-
-### Dual ID System
-The API uses two different IDs for the same device:
-- **UUID (`duid`)** - Used for device lists and event logs
-- **Numeric ID (`clientId`)** - Used for telemetry and usage statistics
-
-### Endpoints
-- **Authentication**: AWS Cognito User Pool
-- **Device List**: `smartwater-app-device-api-prod-list`
-- **Live Telemetry (Shadow API)**: `smartwater-app-shadow-api-prod-get` / `smartwater-app-shadow-api-prod-update`
-- **Environment Data**: `fbgpg_usage_v1_get_device_environment_latest_prod` (Temperature/Humidity)
-- **Pump Health**: `fbgpg_usage_v1_get_my_usage_device_history_top10_prod`
-- **Pump Cycles**: `fbgpg_usage_v1_get_my_usage_device_history_prod` (Detailed cycle data)
-- **Event Logs**: `fbgpg_logs_v1_get_device_logs_user_prod`
-
-### Live Telemetry via AWS IoT Shadow
-The integration uses the **AWS IoT Device Shadow** API to retrieve real-time sensor readings:
-
-1. **Shadow Update Trigger**: Sends `sens_on` command to device via shadow update endpoint
-2. **Wait Period**: Waits 3 seconds for device to take fresh sensor readings
-3. **Shadow Retrieval**: Retrieves live telemetry from `state.reported` in device shadow
-4. **Data Merge**: Merges fresh shadow data (water level, alerts, connectivity, etc.) with cached device data
-
-This ensures water level readings and alert states are always current, not stale cached values. The shadow API was discovered through reverse engineering the Moen mobile app.
-
-### Update Interval
-The integration polls the API every 5 minutes by default. Each update:
-- Triggers the device to take fresh sensor readings
-- Retrieves live telemetry from AWS IoT Shadow
-- Updates all sensor values with the latest data
-
-This balances data freshness with API rate limits and device sensor lifespan.
+The API uses "NAB" as the internal name for this device type. Endpoints, payloads and alert IDs are documented in [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 
 ## Troubleshooting
 
 ### Integration Not Loading
-- Check Home Assistant logs for errors: **Settings** → **System** → **Logs**
-- Verify your credentials are correct
-- Ensure your Moen account has access to the device
+- Check the Home Assistant logs: **Settings** → **System** → **Logs**
+- Confirm you can sign in to the Moen app with the same email and password
+- Accounts with two-factor authentication are not supported
 
 ### Sensors Showing "Unknown" or "Unavailable"
-- Wait for the next update cycle (5 minutes)
-- Check that your device is online in the Moen app. Readings are unavailable while the monitor is offline.
+- Check that the monitor is online in the Moen app. Readings are unavailable while it's offline.
 - Water Level and Water Distance are unavailable while the monitor can't read its water level sensor (alert 301), or when the last reading is more than 15 minutes old
+- Water Level stays unknown until it has seen a few pump cycles
+
+### Alerts You Can't Clear
+Some Moen alerts can't be dismissed and only clear when the condition is fixed. Check Active Alert's `text` attribute for Moen's instructions. For example, Sensor Too Close clears after the sensor is raised and **Settings → Equipment Change** is run in the Moen app.
 
 ### Monitor Removed or Re-added in the Moen App
 - If you set a monitor up again in the Moen app with the same name, its existing device and entities move to it automatically.
 - Otherwise, **Settings → Repairs** shows the device that left your account. Choose its new device to move the entities onto it, or delete it. You can also delete it from the device page.
-- Verify device is reporting data (some fields may not be available on all models)
-
-### Authentication Errors
-- Verify your email and password are correct
-- Try logging into the Moen mobile app to confirm credentials
-- Check if your account requires 2FA (not currently supported)
-
-### Temperature/Humidity Not Updating
-- Ensure your device model supports these sensors
-- Check the device data in the coordinator debug logs
-- Some devices may not report temperature/humidity if sensors are not present
 
 ## Supported Devices
 
@@ -522,9 +319,9 @@ This integration is designed for the **Moen Smart Sump Pump Monitor (model S2000
 ## Data Privacy
 
 This integration:
-- Stores your Moen credentials in Home Assistant's secure storage
-- Communicates directly with Moen's API (no third-party servers)
-- Does not collect or transmit any data outside your Home Assistant instance
+- Stores your Moen email and password in its Home Assistant config entry
+- Communicates only with Moen's cloud service (the same one the Moen app uses), with no other third-party servers
+- Does not send your data anywhere else
 
 ## Contributing
 
