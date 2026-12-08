@@ -696,63 +696,35 @@ class MoenFloNABWiFiSignalSensor(MoenFloNABSensorBase):
         return {k: v for k, v in attrs.items() if v is not None}
 
 
-class MoenFloNABLastAlertSensor(MoenFloNABSensorBase):
-    """Active alerts count sensor with all alert details in attributes.
+# Home Assistant rejects states longer than 255 characters.
+_MAX_STATE_LENGTH = 255
 
-    Counts critical and warning alerts whose condition is occurring (see
-    entity.alert_is_active). Cleared alerts that haven't been acknowledged in
-    the app are listed under recent_inactive_alerts instead.
+
+def join_alert_titles(titles: list[str]) -> str:
+    """Join alert titles for a sensor state, or "None" when there are none.
+
+    Titles that would push the state past Home Assistant's 255-character limit
+    are summarised as "+N more".
     """
-
-    _requires_online = False
-
-    _attr_icon = "mdi:alert-circle"
-    _attr_state_class = SensorStateClass.MEASUREMENT
-
-    def __init__(
-        self,
-        coordinator: MoenFloNABDataUpdateCoordinator,
-        device_duid: str,
-        device_name: str,
-    ) -> None:
-        """Initialize the sensor."""
-        super().__init__(coordinator, device_duid, device_name)
-        self._attr_unique_id = f"{device_duid}_last_alert"
-        self._attr_name = f"{device_name} Active Alerts"
-
-    @property
-    def native_value(self) -> int:
-        """Return the count of active non-info alerts."""
-        return sum(1 for a in active_alerts(self.device_data) if a.severity != "info")
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return all active and recent alerts with timestamps."""
-        alerts = list(iter_alerts(self.device_data))
-        if not alerts:
-            return {}
-
-        active = [a.as_dict() for a in active_alerts(self.device_data)]
-        inactive = sorted(
-            (a for a in alerts if not a.active),
-            key=lambda a: a.timestamp or "",
-            reverse=True,
-        )
-
-        attrs: dict[str, Any] = {
-            "active_alert_count": len(active),
-            "total_alert_count": len(alerts),
-        }
-        if active:
-            attrs["active_alerts"] = active
-        # Include up to 5 most recent inactive alerts for context
-        if inactive:
-            attrs["recent_inactive_alerts"] = [a.as_dict() for a in inactive[:5]]
-        return attrs
+    if not titles:
+        return "None"
+    for shown in range(len(titles), 0, -1):
+        text = ", ".join(titles[:shown])
+        if shown < len(titles):
+            text += f", +{len(titles) - shown} more"
+        if len(text) <= _MAX_STATE_LENGTH:
+            return text
+    return titles[0][: _MAX_STATE_LENGTH - 1] + "…"
 
 
 class MoenFloNABActiveAlertSensor(MoenFloNABSensorBase):
-    """Description of the most severe active alert, or "None"."""
+    """Every active alert, most severe first, or "None".
+
+    The state lists the title of each active critical and warning alert, so a
+    monitor with two problems shows both ("Main Pump Failed, Backup Pump
+    Failed"). Info alerts such as "Backup Test Scheduled" are left out of the
+    state, as in the Moen app, but stay in the alerts attribute.
+    """
 
     _requires_online = False
     _attr_icon = "mdi:alert"
@@ -770,19 +742,36 @@ class MoenFloNABActiveAlertSensor(MoenFloNABSensorBase):
 
     @property
     def native_value(self) -> str:
-        """Return the most severe, then newest, active alert."""
-        alerts = active_alerts(self.device_data)
-        return alerts[0].description if alerts else "None"
+        """Return the active alert titles, most severe then newest first."""
+        titles = [
+            a.description for a in active_alerts(self.device_data)
+            if a.severity != "info"
+        ]
+        return join_alert_titles(titles)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return every active alert."""
+        """Return every active alert, and recently cleared ones for context."""
         alerts = active_alerts(self.device_data)
-        attrs: dict[str, Any] = {"alerts": [a.as_dict() for a in alerts]}
-        if alerts:
-            attrs["severity"] = alerts[0].severity
-            attrs["alert_id"] = alerts[0].id
-            attrs["since"] = alerts[0].timestamp
+        shown = [a for a in alerts if a.severity != "info"]
+        attrs: dict[str, Any] = {
+            "count": len(shown),
+            "alerts": [a.as_dict() for a in alerts],
+        }
+        if shown:
+            attrs["severity"] = shown[0].severity
+            attrs["alert_id"] = shown[0].id
+            attrs["since"] = shown[0].timestamp
+        cleared = sorted(
+            (
+                a for a in iter_alerts(self.device_data)
+                if a.state.startswith("inactive_")
+            ),
+            key=lambda a: a.timestamp or "",
+            reverse=True,
+        )
+        if cleared:
+            attrs["recent_cleared_alerts"] = [a.as_dict() for a in cleared[:5]]
         return attrs
 
 
@@ -1320,7 +1309,6 @@ _SENSOR_CLASSES.extend([
     MoenFloNABPumpCyclesLast15MinSensor,
     MoenFloNABLastReadingSensor,
     # Alerts
-    MoenFloNABLastAlertSensor,
     MoenFloNABActiveAlertSensor,
     # Pump configuration diagnostics
     MoenFloNABPrimaryPumpManufacturerSensor,
