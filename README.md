@@ -13,23 +13,26 @@ A custom Home Assistant integration for the Moen Smart Sump Pump Monitor (model 
 > **⚠️ IMPORTANT DISCLAIMER**
 > This is an **unofficial integration** provided for **informational purposes only**. It may stop working at any time and should **NOT** be relied upon as a safety-critical monitoring system. See full [Disclaimer](#disclaimer) below. **Use at your own risk.**
 
-## What's New in v2.4.14
+## What's New in v2.5.0
 
-💧 **Water Level sensor** — accurate, outlier-resistant basin fullness
+🚨 **Alerts on the Maintenance dashboard**
 
-- Replaces "Basin Fullness" with a cleaner name and smarter algorithm
-- Uses a **sliding window median** over the last 20 pump cycles to set on/off thresholds — tolerates outliers and self-corrects from any corrupted state without manual intervention
-- Cold starts with however many cycles have been observed; improves as the window fills
+- **Critical Alerts** is on by default, so an active critical alert puts the monitor on Home Assistant's Maintenance dashboard
+- **Active Alert** lists every active alert in plain English (e.g. "Main Pump Failed, Backup Pump Failed"), with the full list and a `count` in its attributes
+- Cleared alerts no longer count as active
 
-⏱️ **Next Pump Cycle sensor** — real-time prediction from the Moen backend
+🔌 **Offline and removed monitors**
 
-- Shows the timestamp when the backend estimates the next cycle will occur
-- Displays as "X minutes ago" when pump is overdue (no false unavailable states)
+- While a monitor is offline, its readings show as unavailable instead of old values; the new **Last Reading** sensor shows when it last reported
+- A monitor removed from the Moen account no longer reports false states such as AC power off
 
-🧹 **Cleaner UI out of the box**
+♻️ **Device lifecycle**
 
-- Operational sensors (Critical Alerts, Active Alert, Last/Next Pump Cycle, Water Level, Temperature, Humidity, Water Detection) enabled by default
-- Diagnostic and configuration sensors hidden by default — enable only what you need
+- New monitors appear without reloading the integration
+- A monitor removed from the Moen app and set up again keeps its device, entity IDs and history instead of getting `_2` duplicates
+- Devices that left the account show up in **Settings → Repairs** and can be deleted from the device page
+
+⚠️ **Breaking change:** the **Active Alerts** count sensor (`sensor.{device}_active_alerts`) is removed. Use `binary_sensor.{device}_critical_alerts` or `sensor.{device}_active_alert` instead.
 
 See the [CHANGELOG](CHANGELOG.md) for complete details.
 
@@ -208,11 +211,9 @@ The Last Pump Cycle sensor now includes comprehensive data about each pump opera
 - **Backup Pump Status** - Whether backup pump was engaged
 
 ### Flood Risk Detection
-The Flood Risk binary sensor activates when:
-- Water level reaches the critical threshold
-- **ANY active alert is present** on the device (pump failures, water detection, power outage, etc.)
+The Flood Risk binary sensor (disabled by default) reflects Moen's own flood risk assessment of the basin, from the device's AWS IoT Shadow. It is off while Moen reports the risk as "normal" or "unknown", and on for any other value. Its attributes include the water level, water trend and both pump states.
 
-The sensor uses live telemetry from the device's AWS IoT Shadow to detect issues in real-time. All active alerts are also exposed in the sensor's attributes for detailed troubleshooting.
+For alerts, use **Critical Alerts** and **Active Alert** (see [Alert Monitoring](#alert-monitoring)).
 
 ### Water Detection
 The Water Detection binary sensor monitors the optional remote sensing cable (moisture sensor). This is separate from the water level sensor in the sump pit. The sensing cable can detect water in areas away from the sump pit, such as:
