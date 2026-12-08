@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.5.0] - 2026-12-08
 
-Promotes 2.5.0b1 and 2.5.0b2 to production. See those entries below for details.
+Promotes [2.5.0b1](https://github.com/patrickjcash/ha-moen-flo/releases/tag/v2.5.0b1) and [2.5.0b2](https://github.com/patrickjcash/ha-moen-flo/releases/tag/v2.5.0b2) to production; their entries have the full details.
 
 ### Added
 - **Alerts on the Maintenance dashboard** (#13): Critical Alerts is enabled by default, and the new **Active Alert** sensor lists every active alert as text, with the full list and a `count` in its attributes.
