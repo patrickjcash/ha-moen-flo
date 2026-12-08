@@ -56,6 +56,19 @@ def water_reading_is_valid(device_data: dict[str, Any]) -> bool:
     return age <= WATER_READING_MAX_AGE
 
 
+def events_for_device(events: list[dict[str, Any]], client_id: Any) -> list[dict[str, Any]]:
+    """Return the event-log entries that belong to one monitor.
+
+    The device logs endpoint returns the whole account's events, whatever duid
+    is asked for; each entry carries its monitor's numeric clientId in "duid".
+    Entries without a duid are kept.
+    """
+    return [
+        event for event in events
+        if event.get("duid") is None or str(event["duid"]) == str(client_id)
+    ]
+
+
 def alert_is_active(state: str | None) -> bool:
     """Return True while an alert's condition is occurring and not suppressed.
 
@@ -76,19 +89,23 @@ class Alert(NamedTuple):
     severity: str
     timestamp: str | None
     state: str
+    text: str | None = None  # Moen's explanation, e.g. what to do about it
 
     @property
     def active(self) -> bool:
         return alert_is_active(self.state)
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        data = {
             "id": self.id,
             "description": self.description,
             "severity": self.severity,
             "timestamp": self.timestamp,
             "state": self.state,
         }
+        if self.text:
+            data["text"] = self.text
+        return data
 
 
 def iter_alerts(device_data: dict[str, Any]) -> Iterator[Alert]:
@@ -105,19 +122,23 @@ def iter_alerts(device_data: dict[str, Any]) -> Iterator[Alert]:
         if not isinstance(alert_data, dict):
             continue
         meta = metadata.get(str(alert_id), {})
+        known = ALERT_CODES.get(str(alert_id), {})
         description = (
             alert_data.get("title")
             or meta.get("title")
-            or ALERT_CODES.get(str(alert_id))
+            or known.get("title")
             or f"Alert {alert_id}"
         )
-        severity = (alert_data.get("severity") or meta.get("severity") or "unknown").lower()
+        severity = (
+            alert_data.get("severity") or meta.get("severity") or known.get("severity") or "unknown"
+        ).lower()
         yield Alert(
             id=str(alert_id),
             description=description,
             severity=severity,
             timestamp=alert_data.get("timestamp"),
             state=alert_data.get("state", ""),
+            text=alert_data.get("text") or meta.get("text"),
         )
 
 

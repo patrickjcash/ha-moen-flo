@@ -20,7 +20,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import MoenFloNABClient, MoenFloNABApiError, MoenFloNABMqttClient
 from .const import DOMAIN
-from .entity import active_alerts, device_display_name
+from .entity import active_alerts, device_display_name, events_for_device
 from .statistics import async_import_pump_statistics
 
 _LOGGER = logging.getLogger(__name__)
@@ -598,7 +598,8 @@ class MoenFloNABDataUpdateCoordinator(DataUpdateCoordinator):
                 # Get event logs for water detection using UUID
                 # NOTE: Event logs are also used to build notification metadata
                 try:
-                    events = await self.client.get_device_logs(device_duid, limit=50)
+                    events = await self.client.get_device_logs(device_duid, limit=200)
+                    events = events_for_device(events, client_id)
                     device_data["event_logs"] = {"events": events}
                 except Exception as err:
                     _LOGGER.warning(
@@ -654,6 +655,7 @@ class MoenFloNABDataUpdateCoordinator(DataUpdateCoordinator):
                                 "severity": severity,
                                 "dismiss": alert.get("dismiss"),
                                 "title": alert.get("title"),
+                                "text": alert.get("text"),
                             }
 
                     # Override shadow alerts with ACTIVE alerts

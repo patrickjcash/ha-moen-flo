@@ -232,14 +232,15 @@ An alert counts as active while its condition is occurring, whether or not you'v
 
 The Active Alert attributes give the details:
 - `count`: number of active critical and warning alerts
-- `alerts`: every active alert (info included) with its ID, description, severity, timestamp and state
-- `severity`, `alert_id`, `since`: the most severe alert
+- `alerts`: every active alert (info included) with its ID, description, severity, timestamp, state and, when Moen gives one, its `text`
+- `severity`, `alert_id`, `since`, `text`: the most severe alert; `text` is Moen's explanation, which often says what to do (for example "Raise sensor 3 to 4 inches above highest safe water level then press Settings->Equipment Change.")
 - `recent_cleared_alerts`: up to 5 alerts whose condition has cleared, for context
 
-**Confirmed Alert Codes:**
+**Confirmed Alert Codes** (critical and warning; the info events that mark a problem clearing, such as 259 Flood Risk Cleared, are in [API_DOCUMENTATION.md](API_DOCUMENTATION.md#alert-id-reference)):
 - 218: Backup Test Scheduled (info, `dismiss: false`)
 - 224: High Water Level (warning)
 - 232: Overflow Water Level (critical)
+- 236: Sensor Too Close (critical, `dismiss: false`; clears after the sensor is raised and **Settings → Equipment Change** is run in the app)
 - 250: Water Detected (critical)
 - 252: Water Was Detected (cleared)
 - 254: Critical Flood Risk (critical)
@@ -249,7 +250,10 @@ The Active Alert attributes give the details:
 - 262: Main Pump Overwhelmed (critical)
 - 266: Main Pump Not Stopping (warning)
 - 268: Backup Pump Failed (critical)
+- 301: Water Level Sensor Communication Lost (critical)
+- 303: Faulty Sensor Installation (critical)
 - 1718: Main Power Lost (warning, `dismiss: false`)
+- 2803: Device Lost (critical)
 
 Unknown alert codes are displayed as "Alert {code}" with full details preserved for troubleshooting.
 

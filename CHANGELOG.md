@@ -5,6 +5,15 @@ All notable changes to the Moen Flo NAB Home Assistant Integration will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.1b1] - 2026-12-08
+
+### Fixed
+- **One monitor's events showed on the others**: Moen's event log endpoint returns every device on the account, whichever device is asked for. The integration now keeps only each monitor's own events, so a Water Detected event on one monitor no longer turns on Water Detection for all of them.
+- **Alert table corrected**: the built-in table of alert IDs, used when Moen gives no title, had wrong names for 224, 258, 260, 262, 266 and 268 (for example 258 is "Flood Risk", not "Primary Pump Failed", and 268 is "Backup Pump Failed", not "Power Outage"). It now matches Moen's event logs and adds 225, 232, 236 (Sensor Too Close), 259, 261, 263, 267, 269, 301–304, 1718, 2802 and 2803. Each entry has a severity too, so an alert Moen sends without one is still counted as critical or warning. Unconfirmed guesses (264, 298, 299) are removed.
+
+### Added
+- **What to do about an alert**: each alert in Active Alert's `alerts` attribute (and the Critical/Warning Alerts attributes) now has Moen's explanation as `text`, and Active Alert has a `text` attribute for the most severe one. For example, Sensor Too Close says "Raise sensor 3 to 4 inches above highest safe water level then press Settings->Equipment Change."
+
 ## [2.5.0] - 2026-12-08
 
 Promotes [2.5.0b1](https://github.com/patrickjcash/ha-moen-flo/releases/tag/v2.5.0b1) and [2.5.0b2](https://github.com/patrickjcash/ha-moen-flo/releases/tag/v2.5.0b2) to production; their entries have the full details.

@@ -488,11 +488,14 @@ seconds ≥ 43200                   →  "Pump may run depending on weather"
       "title": "Main Pump Stops Normally",
       "text": "The main pump has stopped running.",
       "time": 1736640106624,
-      "severity": "info"
+      "severity": "info",
+      "duid": "100212682"
     }
   ]
 }
 ```
+
+**Account-wide:** the response holds the events of every device on the account, whichever `duid` is sent. Each event has a `duid` field with its device's numeric `clientId` (not the UUID); filter on it to get one device's events. The response also has a `next` cursor (`timestamp`, `userId`, `eventKey`, `duid`); `limit` doesn't widen the window (a `limit` of 1000 returned 83 events covering about 12 hours, 2026-12-08).
 
 **Note:** This endpoint is the only source of notification title metadata. There is no dedicated `/notification-types` endpoint — titles must be mined from event logs.
 
@@ -818,7 +821,7 @@ Alert IDs from three sources:
 | 225 | Normal Water Level | info | — | | Event logs |
 | 230 | (unknown) | — | — | | Alert settings |
 | 232 | Overflow Water Level | critical | true | "Water in the sump basin is above overflow water level. Take immediate action." `ack_on_clear: false`. Confirmed during high-water event. | Active alerts API |
-| 236 | Sensor Too Close | critical | — | | Event logs |
+| 236 | Sensor Too Close | critical | false | "Raise sensor 3 to 4 inches above highest safe water level then press Settings->Equipment Change." `ack_on_clear`. Raised together with 302 when the sensor reconnected, while readings were 10–11.5 in from the water. | Event logs + active alerts API |
 | 250 | (unknown) | — | — | | Alert settings |
 | 254 | Critical Flood Risk | critical | true | "There is an imminent flood risk due to water level and equipment failure." `ack_on_clear: true`. Confirmed during high-water event. | Event logs + alert settings + active alerts API |
 | 256 | High Flood Risk | critical | — | | Event logs + alert settings |
@@ -833,27 +836,26 @@ Alert IDs from three sources:
 | 268 | Backup Pump Failed | critical | true | "The backup pump does not seem to run normally." Confirmed via v2 API live data. | Active alerts API |
 | 269 | Backup Pump Reset | info | — | | Event logs |
 | 270 | (unknown) | — | — | Previously inferred as "Backup Pump Stops Normally" but 268 is confirmed as "Backup Pump Failed" (not a state-change pair with 266/267); inference withdrawn | Alert settings |
-| 301 | (unknown) | — | — | Seen in alert settings args on North pump | Alert settings |
+| 301 | Water Level Sensor Communication Lost | critical | — | | Active alerts API |
+| 302 | Water Level Sensor Communication Restored | info | — | "Basin Sensor communication restored." | Event logs |
+| 303 | Faulty Sensor Installation | critical | — | "The sensor seems to be pointing at a stationary object instead of the water." | Event logs |
+| 304 | Faulty Sensor Corrected | info | — | "Movement now detected by sensor." | Event logs |
 | 1716 | (unknown) | — | — | | Alert settings |
-| 1718 | (unknown) | — | — | | Alert settings |
+| 1718 | Main Power Lost | warning | false | Confirmed from live data (README, 2026-04-30) | Active alerts API + alert settings |
 | 1720 | (unknown) | — | — | | Alert settings |
 | 1722 | (unknown) | — | — | | Alert settings |
-| 2802 | (unknown) | — | — | | Alert settings |
-| 2803 | (unknown) | — | — | | Alert settings |
+| 2802 | Network Connected | info | — | "Device connected to your network." | Event logs + alert settings |
+| 2803 | Device Lost | critical | — | "Moen cannot connect with the device due to Wi-Fi or power loss." | Event logs + alert settings |
 
 **Notification types seen in the Moen app UI, not yet mapped to IDs:**
 - Dead Battery (critical)
 - Backup Test Failed (critical)
 - Water Detected (critical)
 - Backup Pump Overwhelmed (warning)
-- Device Lost (warning)
-- Water Level Sensor Communication Lost (warning)
-- Main Power Lost (warning)
 - Low Battery (warning)
 - Possible Drain Backflow (warning)
 - Main Power Restored (info)
 - Check Battery Water Level (info)
-- Network Connected (info)
 
 ---
 
