@@ -5,7 +5,7 @@ All notable changes to the Moen Flo NAB Home Assistant Integration will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.5.1b1] - 2026-12-08
+## [2.5.1] - 2026-12-08
 
 ### Fixed
 - **One monitor's events showed on the others**: Moen's event log endpoint returns every device on the account, whichever device is asked for. The integration now keeps only each monitor's own events, so a Water Detected event on one monitor no longer turns on Water Detection for all of them.
