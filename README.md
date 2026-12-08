@@ -36,7 +36,9 @@ See the [CHANGELOG](CHANGELOG.md) for complete details.
 ## Features
 
 ### Sensors (enabled by default)
-- **Active Alerts** - Count of unacknowledged non-info alerts; attributes include full alert list with severity and timestamps
+- **Critical Alerts** - Problem binary sensor, ON while a critical alert is active; puts the monitor on Home Assistant's Maintenance dashboard
+- **Active Alert** - The most severe active alert as text (e.g. "Water Level Sensor Communication Lost"), or "None"
+- **Active Alerts** - Count of active critical and warning alerts; attributes include the full alert list with severity and timestamps
 - **Last Pump Cycle** - Timestamp of the last pump cycle with detailed water in/out data
 - **Next Pump Cycle** - Timestamp of the Moen backend's estimated next cycle
 - **Water Level** - Basin fullness percentage (0–100%)
@@ -46,8 +48,7 @@ See the [CHANGELOG](CHANGELOG.md) for complete details.
 - **Humidity** - Relative humidity in the sump pit (%)
 
 ### Sensors (disabled by default)
-- **Critical Alerts** - Binary sensor, ON when unacknowledged critical-severity alerts are present
-- **Warning Alerts** - Binary sensor, ON when unacknowledged warning-severity alerts are present
+- **Warning Alerts** - Problem binary sensor, ON while a warning alert is active
 - **Flood Risk** - Binary sensor, reflects the device's flood risk assessment (OFF when the backend reports `normal` or `unknown`, ON otherwise)
 - **Water Detection** - Binary sensor, detects water via the remote sensing cable (moisture sensor)
 
@@ -56,6 +57,9 @@ See the [CHANGELOG](CHANGELOG.md) for complete details.
 - **WiFi Signal** - WiFi RSSI in dBm
 - **Connectivity** - Device online/offline status
 - **AC Power** - ON when device is on AC power, OFF when on battery backup
+- **Last Reading** - When the monitor last reported a water level reading
+
+While the monitor is offline, its readings show as unavailable rather than old values. Connectivity and the alert sensors stay available.
 
 ### Diagnostic Sensors (disabled by default)
 - **Water Distance** - Raw distance from ToF sensor to water surface in mm
@@ -220,12 +224,11 @@ The Water Detection binary sensor monitors the optional remote sensing cable (mo
 When water contacts the sensing cable, the sensor will turn ON and remain ON until the water is cleared.
 
 ### Alert Monitoring
-The **Last Alert** sensor shows the most recent active alert from your device in plain English:
-- **"Primary Pump Failed"** - Primary pump has failed to engage
-- **"Backup Pump Failed"** - Backup pump has failed to engage
-- **"Water Detected"** - Remote sensing cable detected water
-- **"Power Outage"** - Device is running on battery backup
-- **"No active alerts"** - System is healthy
+An alert counts as active while its condition is occurring, whether or not you've acknowledged it in the Moen app. Once the condition clears it stops counting, even if it's still in the app's list. Suppressed alerts don't count.
+
+- **Critical Alerts** turns ON while a critical alert is active. It is a `problem` sensor, so the monitor shows up on Home Assistant's Maintenance dashboard.
+- **Active Alert** shows the most severe active alert in plain English (for example "Main Pump Failed"), or "None".
+- **Active Alerts** counts the active critical and warning alerts.
 
 The sensor attributes provide detailed information about all active and recent inactive alerts, including:
 - Alert timestamps
@@ -495,7 +498,12 @@ This balances data freshness with API rate limits and device sensor lifespan.
 
 ### Sensors Showing "Unknown" or "Unavailable"
 - Wait for the next update cycle (5 minutes)
-- Check that your device is online in the Moen app
+- Check that your device is online in the Moen app. Readings are unavailable while the monitor is offline.
+- Water Level and Water Distance are unavailable while the monitor can't read its water level sensor (alert 301), or when the last reading is more than 15 minutes old
+
+### Monitor Removed or Re-added in the Moen App
+- If you set a monitor up again in the Moen app with the same name, its existing device and entities move to it automatically.
+- Otherwise, **Settings → Repairs** shows the device that left your account. Choose its new device to move the entities onto it, or delete it. You can also delete it from the device page.
 - Verify device is reporting data (some fields may not be available on all models)
 
 ### Authentication Errors

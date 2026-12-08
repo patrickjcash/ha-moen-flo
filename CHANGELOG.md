@@ -5,6 +5,26 @@ All notable changes to the Moen Flo NAB Home Assistant Integration will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0b1] - 2026-12-07
+
+### Added
+- **Alerts on the Maintenance dashboard** (#13): the **Critical Alerts** problem sensor is now enabled by default, so an active critical alert puts the monitor on Home Assistant's Maintenance dashboard and the Home dashboard's Maintenance summary. Existing installs get it switched on once; if you disabled it yourself it stays off. Warning Alerts stays opt-in.
+- **Active Alert sensor** (#13): shows the most severe active alert as text (for example "Water Level Sensor Communication Lost"), or "None". Its `alerts` attribute lists every active alert.
+- **Last Reading sensor** (#11): diagnostic timestamp of the monitor's last water level reading, taken from the device shadow.
+- **New monitors appear without a reload** (#10): a monitor added to the Moen account gets its entities on the next poll.
+- **Re-added monitors keep their entities** (#10): when a monitor is removed from the Moen app and set up again, Moen gives it a new device ID. If a device that left the account has the same name, its device and entities move to the new ID, so entity IDs, history, areas and customizations carry over instead of a duplicate device with `_2` entities. The learned pump on/off levels carry over too. The pump volume statistics stay under the old ID.
+- **Repairs issue for devices that left the account** (#10, #12): offers to move the device onto one that is in the account (for a monitor re-added under another name), or to delete it.
+- **Delete devices that left the account** (#9): from the device page. A device still in the account can't be deleted, so it can't come back with new entity IDs.
+- **Dark theme brand images**, and brand images moved into the integration (`custom_components/moen_sump_pump/brand/`), where Home Assistant 2026.3 and later read them.
+
+### Fixed
+- **Cleared alerts counted as active** (#13): alerts counted whenever they hadn't been acknowledged in the app, including `inactive_unlack_...` alerts whose condition had already cleared. Critical Alerts, Warning Alerts, Active Alerts and the faster alert polling now count an alert while its condition is occurring (`active_...`), whether or not it has been acknowledged, and ignore suppressed alerts.
+- **Offline monitor showed old readings as current** (#11): while Moen reports the monitor disconnected, its readings (battery, Wi-Fi, temperature, humidity, water level, flood risk, AC power, water detection) are unavailable. Connectivity, alerts, buttons and configuration stay available.
+- **Water level when the water sensor fails**: the monitor reports a distance of -1 when it loses its water level sensor (alert 301). Water Level and Water Distance are now unavailable instead of showing a full basin, and the reading is no longer fed into pump cycle learning, where the jump back from -1 looked like a pump cycle. They are also unavailable when the last reading is more than 15 minutes old.
+- **Removed device reported false states** (#12): entities of a device that is no longer in the Moen account are unavailable instead of being computed from empty data. AC Power is unknown when the power source is missing instead of reporting a power loss.
+- **Connectivity `last_connect` attribute** is now an ISO timestamp instead of Unix milliseconds.
+- **MQTT connections closed** for devices that leave the account.
+
 ## [2.4.16] - 2026-11-13
 
 ### Fixed

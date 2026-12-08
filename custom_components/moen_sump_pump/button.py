@@ -9,10 +9,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import MoenFloNABDataUpdateCoordinator
 from .const import DOMAIN
+from .entity import MoenFloNABEntity, async_setup_device_entities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,69 +24,28 @@ async def async_setup_entry(
 ) -> None:
     """Set up Moen Flo NAB button entities."""
     coordinator: MoenFloNABDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    async_setup_device_entities(coordinator, entry, async_add_entities, _build_entities)
 
-    entities = []
 
-    for device_duid, device_data in coordinator.data.items():
-        device_info = device_data.get("info", {})
-        location_name = device_data.get("locationName")
-
-        # Build device name with location if available
-        base_name = device_info.get("nickname", f"Sump Pump {device_duid[:8]}")
-        if location_name:
-            device_name = f"{location_name} {base_name}"
-        else:
-            device_name = base_name
-
-        # Dismiss Alerts Button
+def _build_entities(coordinator, device_duid, device_name, device_data) -> list:
+    """Return the buttons for one device."""
+    entities = [
+        MoenFloNABDismissAlertsButton(coordinator, device_duid, device_name),
+        MoenFloNABResetPrimaryPumpButton(coordinator, device_duid, device_name),
+    ]
+    pump_info = device_data.get("info", {}).get("pumpInfo", {})
+    if pump_info.get("hasBackupPump"):
         entities.append(
-            MoenFloNABDismissAlertsButton(coordinator, device_duid, device_name)
+            MoenFloNABResetBackupPumpButton(coordinator, device_duid, device_name)
         )
-
-        # Reset Pump Status Buttons
-        entities.append(
-            MoenFloNABResetPrimaryPumpButton(coordinator, device_duid, device_name)
-        )
-
-        pump_info = device_info.get("pumpInfo", {})
-        if pump_info.get("hasBackupPump"):
-            entities.append(
-                MoenFloNABResetBackupPumpButton(coordinator, device_duid, device_name)
-            )
-
-    async_add_entities(entities)
+    return entities
 
 
-class MoenFloNABButtonBase(CoordinatorEntity, ButtonEntity):
+class MoenFloNABButtonBase(MoenFloNABEntity, ButtonEntity):
     """Base class for Moen Flo NAB buttons."""
 
-    def __init__(
-        self,
-        coordinator: MoenFloNABDataUpdateCoordinator,
-        device_duid: str,
-        device_name: str,
-    ) -> None:
-        """Initialize the button."""
-        super().__init__(coordinator)
-        self.device_duid = device_duid
-        self.device_name = device_name
-
-    @property
-    def device_data(self) -> dict[str, Any]:
-        """Get device data from coordinator."""
-        return self.coordinator.data.get(self.device_duid, {})
-
-    @property
-    def device_info(self):
-        """Return device info."""
-        info = self.device_data.get("info", {})
-        return {
-            "identifiers": {(DOMAIN, self.device_duid)},
-            "name": self.device_name,
-            "manufacturer": "Moen",
-            "model": "Moen Smart Sump Pump Monitor",
-            "sw_version": info.get("firmwareVersion"),
-        }
+    # Commands go through Moen's cloud, so keep them usable while offline.
+    _requires_online = False
 
 
 class MoenFloNABDismissAlertsButton(MoenFloNABButtonBase):

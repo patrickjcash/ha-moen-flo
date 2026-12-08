@@ -21,10 +21,16 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import MoenFloNABDataUpdateCoordinator
-from .const import ALERT_CODES, DOMAIN
+from .const import DOMAIN
+from .entity import (
+    MoenFloNABEntity,
+    active_alerts,
+    async_setup_device_entities,
+    iter_alerts,
+    water_reading_is_valid,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,114 +55,34 @@ async def async_setup_entry(
 ) -> None:
     """Set up Moen Flo NAB sensors."""
     coordinator: MoenFloNABDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
-
-    entities = []
-
-    for device_duid, device_data in coordinator.data.items():
-        device_info = device_data.get("info", {})
-        location_name = device_data.get("locationName")
-
-        # Build device name with location if available
-        base_name = device_info.get("nickname", f"Sump Pump {device_duid[:8]}")
-        if location_name:
-            device_name = f"{location_name} {base_name}"
-        else:
-            device_name = base_name
-
-        # Water Distance Sensor
-        entities.append(
-            MoenFloNABWaterDistanceSensor(coordinator, device_duid, device_name)
-        )
-
-        # Basin Fullness Sensor
-        entities.append(
-            MoenFloNABBasinFullnessSensor(coordinator, device_duid, device_name)
-        )
-
-        # Pump ON Distance Sensor (calculated)
-        entities.append(
-            MoenFloNABPumpOnDistanceSensor(coordinator, device_duid, device_name)
-        )
-
-        # Pump OFF Distance Sensor (calculated)
-        entities.append(
-            MoenFloNABPumpOffDistanceSensor(coordinator, device_duid, device_name)
-        )
-
-        # Temperature Sensor
-        entities.append(
-            MoenFloNABTemperatureSensor(coordinator, device_duid, device_name)
-        )
-
-        # Humidity Sensor
-        entities.append(MoenFloNABHumiditySensor(coordinator, device_duid, device_name))
-
-        # Pump Capacity Sensor
-        entities.append(
-            MoenFloNABPumpCapacitySensor(coordinator, device_duid, device_name)
-        )
-
-        # Last Cycle Sensor
-        entities.append(MoenFloNABLastCycleSensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABEstimatedNextRunSensor(coordinator, device_duid, device_name))
-
-        # Diagnostic Sensors
-        entities.append(MoenFloNABBatterySensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABWiFiSignalSensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABPollingPeriodSensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABPumpCyclesLast15MinSensor(coordinator, device_duid, device_name))
-
-        # Alert Sensor
-        entities.append(MoenFloNABLastAlertSensor(coordinator, device_duid, device_name))
-
-        # Pump Configuration Diagnostic Sensors
-        entities.append(MoenFloNABPrimaryPumpManufacturerSensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABPrimaryPumpModelSensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABPrimaryPumpInstallDateSensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABBasinDiameterSensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABBackupPumpManufacturerSensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABBackupPumpModelSensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABBackupPumpInstallDateSensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABBackupPumpTestFrequencySensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABBackupPumpBatteryWaterSensor(coordinator, device_duid, device_name))
-        entities.append(MoenFloNABBackupPumpInstalledSensor(coordinator, device_duid, device_name))
-
-    async_add_entities(entities)
+    async_setup_device_entities(coordinator, entry, async_add_entities, _build_entities)
 
 
-class MoenFloNABSensorBase(CoordinatorEntity, SensorEntity):
+_SENSOR_CLASSES: list[type[MoenFloNABSensorBase]] = []  # filled below the class definitions
+
+
+def _build_entities(coordinator, device_duid, device_name, device_data) -> list:
+    """Return the sensors for one device."""
+    return [cls(coordinator, device_duid, device_name) for cls in _SENSOR_CLASSES]
+
+
+class MoenFloNABSensorBase(MoenFloNABEntity, SensorEntity):
     """Base class for Moen Flo NAB sensors."""
 
-    def __init__(
-        self,
-        coordinator: MoenFloNABDataUpdateCoordinator,
-        device_duid: str,
-        device_name: str,
-    ) -> None:
-        """Initialize the sensor."""
-        super().__init__(coordinator)
-        self.device_duid = device_duid
-        self.device_name = device_name
+
+class MoenFloNABWaterReadingSensor(MoenFloNABSensorBase):
+    """Base for sensors computed from the current water distance.
+
+    Unavailable while the monitor can't read its water sensor (it reports -1)
+    or hasn't reported a reading recently, as well as while it is offline.
+    """
 
     @property
-    def device_data(self) -> dict[str, Any]:
-        """Get device data from coordinator."""
-        return self.coordinator.data.get(self.device_duid, {})
-
-    @property
-    def device_info(self):
-        """Return device info."""
-        info = self.device_data.get("info", {})
-        return {
-            "identifiers": {(DOMAIN, self.device_duid)},
-            "name": self.device_name,
-            "manufacturer": "Moen",
-            "model": "Moen Smart Sump Pump Monitor",
-            "sw_version": info.get("firmwareVersion"),
-        }
+    def available(self) -> bool:
+        return super().available and water_reading_is_valid(self.device_data)
 
 
-class MoenFloNABWaterDistanceSensor(MoenFloNABSensorBase):
+class MoenFloNABWaterDistanceSensor(MoenFloNABWaterReadingSensor):
     """Water distance sensor - distance from sensor to water surface."""
 
     _attr_device_class = SensorDeviceClass.DISTANCE
@@ -219,7 +145,7 @@ class MoenFloNABWaterDistanceSensor(MoenFloNABSensorBase):
         return {k: v for k, v in attrs.items() if v is not None}
 
 
-class MoenFloNABBasinFullnessSensor(MoenFloNABSensorBase):
+class MoenFloNABBasinFullnessSensor(MoenFloNABWaterReadingSensor):
     """Basin fullness sensor - percentage full based on pump cycle thresholds."""
 
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -292,6 +218,8 @@ class MoenFloNABBasinFullnessSensor(MoenFloNABSensorBase):
 class MoenFloNABPumpOnDistanceSensor(MoenFloNABSensorBase):
     """Pump ON distance sensor - calculated from detected pump events."""
 
+    _requires_online = False
+
     _attr_device_class = SensorDeviceClass.DISTANCE
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = UnitOfLength.MILLIMETERS
@@ -344,6 +272,8 @@ class MoenFloNABPumpOnDistanceSensor(MoenFloNABSensorBase):
 
 class MoenFloNABPumpOffDistanceSensor(MoenFloNABSensorBase):
     """Pump OFF distance sensor - calculated from detected pump events."""
+
+    _requires_online = False
 
     _attr_device_class = SensorDeviceClass.DISTANCE
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -501,6 +431,8 @@ class MoenFloNABHumiditySensor(MoenFloNABSensorBase):
 class MoenFloNABPumpCapacitySensor(MoenFloNABSensorBase):
     """Pump daily capacity sensor."""
 
+    _requires_online = False
+
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = PERCENTAGE
     _attr_icon = "mdi:pump"
@@ -562,6 +494,8 @@ class MoenFloNABPumpCapacitySensor(MoenFloNABSensorBase):
 
 class MoenFloNABLastCycleSensor(MoenFloNABSensorBase):
     """Last pump cycle sensor with detailed Water In/Out data."""
+
+    _requires_online = False
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_icon = "mdi:pump-off"
@@ -631,6 +565,8 @@ class MoenFloNABLastCycleSensor(MoenFloNABSensorBase):
 
 class MoenFloNABEstimatedNextRunSensor(MoenFloNABSensorBase):
     """Estimated next pump cycle sensor."""
+
+    _requires_online = False
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
     _attr_icon = "mdi:pump"
@@ -761,7 +697,14 @@ class MoenFloNABWiFiSignalSensor(MoenFloNABSensorBase):
 
 
 class MoenFloNABLastAlertSensor(MoenFloNABSensorBase):
-    """Active alerts count sensor with all alert details in attributes."""
+    """Active alerts count sensor with all alert details in attributes.
+
+    Counts critical and warning alerts whose condition is occurring (see
+    entity.alert_is_active). Cleared alerts that haven't been acknowledged in
+    the app are listed under recent_inactive_alerts instead.
+    """
+
+    _requires_online = False
 
     _attr_icon = "mdi:alert-circle"
     _attr_state_class = SensorStateClass.MEASUREMENT
@@ -779,101 +722,99 @@ class MoenFloNABLastAlertSensor(MoenFloNABSensorBase):
 
     @property
     def native_value(self) -> int:
-        """Return the count of active alerts."""
-        info = self.device_data.get("info", {})
-        alerts = info.get("alerts", {})
-
-        if not alerts:
-            return 0
-
-        notification_metadata = self.device_data.get("notification_metadata", {})
-
-        # Count unacknowledged, non-info alerts (matches mobile app behavior)
-        active_count = 0
-        for alert_id, alert_data in alerts.items():
-            state = alert_data.get("state", "")
-            if "unlack" not in state:
-                continue
-            severity = alert_data.get("severity") or notification_metadata.get(str(alert_id), {}).get("severity", "")
-            if severity == "info":
-                continue
-            active_count += 1
-
-        return active_count
+        """Return the count of active non-info alerts."""
+        return sum(1 for a in active_alerts(self.device_data) if a.severity != "info")
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return all active and recent alerts with timestamps."""
-        info = self.device_data.get("info", {})
-        alerts = info.get("alerts", {})
-
+        alerts = list(iter_alerts(self.device_data))
         if not alerts:
             return {}
 
-        active_alerts = []
-        inactive_alerts = []
+        active = [a.as_dict() for a in active_alerts(self.device_data)]
+        inactive = sorted(
+            (a for a in alerts if not a.active),
+            key=lambda a: a.timestamp or "",
+            reverse=True,
+        )
 
-        # Get dynamic notification metadata
-        notification_metadata = self.device_data.get("notification_metadata", {})
-
-        for alert_id, alert_data in alerts.items():
-            state = alert_data.get("state", "")
-            timestamp_str = alert_data.get("timestamp", "")
-
-            # Prefer v2 API fields, fall back to notification_metadata, then ALERT_CODES
-            meta = notification_metadata.get(alert_id, {})
-            description = alert_data.get("title") or meta.get("title") or ALERT_CODES.get(alert_id, f"Alert {alert_id}")
-            severity = alert_data.get("severity") or meta.get("severity") or "unknown"
-
-            alert_info = {
-                "id": alert_id,
-                "description": description,
-                "severity": severity,
-                "timestamp": timestamp_str,
-                "state": state,
-            }
-
-            # Add args if present (some alerts have additional data)
-            if "args" in alert_data:
-                alert_info["args"] = alert_data["args"]
-
-            # Categorize by acknowledged status (matches mobile app)
-            # "unlack" = unacknowledged (shows in app notification list)
-            # "lack" = acknowledged (dismissed, shows in history only)
-            if "unlack" in state:
-                active_alerts.append(alert_info)
-            else:
-                inactive_alerts.append(alert_info)
-
-        # Sort by timestamp (most recent first)
-        def get_timestamp(alert):
-            try:
-                return datetime.fromisoformat(
-                    alert["timestamp"].replace("Z", "+00:00")
-                )
-            except (ValueError, KeyError):
-                return datetime.min.replace(tzinfo=timezone.utc)
-
-        active_alerts.sort(key=get_timestamp, reverse=True)
-        inactive_alerts.sort(key=get_timestamp, reverse=True)
-
-        attrs = {
-            "active_alert_count": len(active_alerts),
+        attrs: dict[str, Any] = {
+            "active_alert_count": len(active),
             "total_alert_count": len(alerts),
         }
-
-        if active_alerts:
-            attrs["active_alerts"] = active_alerts
-
+        if active:
+            attrs["active_alerts"] = active
         # Include up to 5 most recent inactive alerts for context
-        if inactive_alerts:
-            attrs["recent_inactive_alerts"] = inactive_alerts[:5]
-
+        if inactive:
+            attrs["recent_inactive_alerts"] = [a.as_dict() for a in inactive[:5]]
         return attrs
+
+
+class MoenFloNABActiveAlertSensor(MoenFloNABSensorBase):
+    """Description of the most severe active alert, or "None"."""
+
+    _requires_online = False
+    _attr_icon = "mdi:alert"
+
+    def __init__(
+        self,
+        coordinator: MoenFloNABDataUpdateCoordinator,
+        device_duid: str,
+        device_name: str,
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, device_duid, device_name)
+        self._attr_unique_id = f"{device_duid}_active_alert"
+        self._attr_name = f"{device_name} Active Alert"
+
+    @property
+    def native_value(self) -> str:
+        """Return the most severe, then newest, active alert."""
+        alerts = active_alerts(self.device_data)
+        return alerts[0].description if alerts else "None"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return every active alert."""
+        alerts = active_alerts(self.device_data)
+        attrs: dict[str, Any] = {"alerts": [a.as_dict() for a in alerts]}
+        if alerts:
+            attrs["severity"] = alerts[0].severity
+            attrs["alert_id"] = alerts[0].id
+            attrs["since"] = alerts[0].timestamp
+        return attrs
+
+
+class MoenFloNABLastReadingSensor(MoenFloNABSensorBase):
+    """When the monitor last reported a water level reading."""
+
+    _requires_online = False
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:clock-check-outline"
+
+    def __init__(
+        self,
+        coordinator: MoenFloNABDataUpdateCoordinator,
+        device_duid: str,
+        device_name: str,
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, device_duid, device_name)
+        self._attr_unique_id = f"{device_duid}_last_reading"
+        self._attr_name = f"{device_name} Last Reading"
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return the time of the last reading, from the device shadow."""
+        return self.device_data.get("last_reading")
 
 
 class MoenFloNABPrimaryPumpManufacturerSensor(MoenFloNABSensorBase):
     """Primary pump manufacturer diagnostic sensor."""
+
+    _requires_online = False
 
     _attr_icon = "mdi:factory"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -903,6 +844,8 @@ class MoenFloNABPrimaryPumpManufacturerSensor(MoenFloNABSensorBase):
 class MoenFloNABPrimaryPumpModelSensor(MoenFloNABSensorBase):
     """Primary pump model number diagnostic sensor."""
 
+    _requires_online = False
+
     _attr_icon = "mdi:pump"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
@@ -930,6 +873,8 @@ class MoenFloNABPrimaryPumpModelSensor(MoenFloNABSensorBase):
 
 class MoenFloNABPrimaryPumpInstallDateSensor(MoenFloNABSensorBase):
     """Primary pump install date diagnostic sensor."""
+
+    _requires_online = False
 
     _attr_device_class = SensorDeviceClass.DATE
     _attr_icon = "mdi:calendar-check"
@@ -967,6 +912,8 @@ class MoenFloNABPrimaryPumpInstallDateSensor(MoenFloNABSensorBase):
 
 class MoenFloNABBasinDiameterSensor(MoenFloNABSensorBase):
     """Basin diameter diagnostic sensor."""
+
+    _requires_online = False
 
     _attr_device_class = SensorDeviceClass.DISTANCE
     _attr_icon = "mdi:diameter"
@@ -1028,6 +975,8 @@ class MoenFloNABBasinDiameterSensor(MoenFloNABSensorBase):
 class MoenFloNABBackupPumpManufacturerSensor(MoenFloNABSensorBase):
     """Backup pump manufacturer diagnostic sensor."""
 
+    _requires_online = False
+
     _attr_icon = "mdi:factory"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
@@ -1056,6 +1005,8 @@ class MoenFloNABBackupPumpManufacturerSensor(MoenFloNABSensorBase):
 class MoenFloNABBackupPumpModelSensor(MoenFloNABSensorBase):
     """Backup pump model number diagnostic sensor."""
 
+    _requires_online = False
+
     _attr_icon = "mdi:pump"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
@@ -1083,6 +1034,8 @@ class MoenFloNABBackupPumpModelSensor(MoenFloNABSensorBase):
 
 class MoenFloNABBackupPumpInstallDateSensor(MoenFloNABSensorBase):
     """Backup pump install date diagnostic sensor."""
+
+    _requires_online = False
 
     _attr_device_class = SensorDeviceClass.DATE
     _attr_icon = "mdi:calendar-check"
@@ -1120,6 +1073,8 @@ class MoenFloNABBackupPumpInstallDateSensor(MoenFloNABSensorBase):
 class MoenFloNABBackupPumpTestFrequencySensor(MoenFloNABSensorBase):
     """Backup pump test frequency diagnostic sensor."""
 
+    _requires_online = False
+
     _attr_icon = "mdi:calendar-clock"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
@@ -1147,6 +1102,8 @@ class MoenFloNABBackupPumpTestFrequencySensor(MoenFloNABSensorBase):
 
 class MoenFloNABBackupPumpBatteryWaterSensor(MoenFloNABSensorBase):
     """Backup pump battery requires water diagnostic sensor."""
+
+    _requires_online = False
 
     _attr_icon = "mdi:battery-plus"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -1178,6 +1135,8 @@ class MoenFloNABBackupPumpBatteryWaterSensor(MoenFloNABSensorBase):
 class MoenFloNABBackupPumpInstalledSensor(MoenFloNABSensorBase):
     """Backup pump installed diagnostic sensor."""
 
+    _requires_online = False
+
     _attr_icon = "mdi:pump"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
@@ -1206,6 +1165,8 @@ class MoenFloNABBackupPumpInstalledSensor(MoenFloNABSensorBase):
 
 class MoenFloNABPollingPeriodSensor(MoenFloNABSensorBase):
     """Polling period diagnostic sensor showing current update interval."""
+
+    _requires_online = False
 
     _attr_device_class = SensorDeviceClass.DURATION
     _attr_native_unit_of_measurement = "s"
@@ -1271,6 +1232,8 @@ class MoenFloNABPollingPeriodSensor(MoenFloNABSensorBase):
 
 class MoenFloNABPumpCyclesLast15MinSensor(MoenFloNABSensorBase):
     """Pump cycles in last 15 minutes diagnostic sensor."""
+
+    _requires_online = False
 
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = "cycles"
@@ -1338,3 +1301,36 @@ class MoenFloNABPumpCyclesLast15MinSensor(MoenFloNABSensorBase):
             attrs["most_recent_cycle"] = recent_cycle_times[0] if recent_cycle_times else None
 
         return attrs
+
+
+_SENSOR_CLASSES.extend([
+    MoenFloNABWaterDistanceSensor,
+    MoenFloNABBasinFullnessSensor,
+    MoenFloNABPumpOnDistanceSensor,
+    MoenFloNABPumpOffDistanceSensor,
+    MoenFloNABTemperatureSensor,
+    MoenFloNABHumiditySensor,
+    MoenFloNABPumpCapacitySensor,
+    MoenFloNABLastCycleSensor,
+    MoenFloNABEstimatedNextRunSensor,
+    # Diagnostic
+    MoenFloNABBatterySensor,
+    MoenFloNABWiFiSignalSensor,
+    MoenFloNABPollingPeriodSensor,
+    MoenFloNABPumpCyclesLast15MinSensor,
+    MoenFloNABLastReadingSensor,
+    # Alerts
+    MoenFloNABLastAlertSensor,
+    MoenFloNABActiveAlertSensor,
+    # Pump configuration diagnostics
+    MoenFloNABPrimaryPumpManufacturerSensor,
+    MoenFloNABPrimaryPumpModelSensor,
+    MoenFloNABPrimaryPumpInstallDateSensor,
+    MoenFloNABBasinDiameterSensor,
+    MoenFloNABBackupPumpManufacturerSensor,
+    MoenFloNABBackupPumpModelSensor,
+    MoenFloNABBackupPumpInstallDateSensor,
+    MoenFloNABBackupPumpTestFrequencySensor,
+    MoenFloNABBackupPumpBatteryWaterSensor,
+    MoenFloNABBackupPumpInstalledSensor,
+])

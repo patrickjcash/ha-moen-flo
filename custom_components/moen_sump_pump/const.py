@@ -2,6 +2,10 @@
 
 DOMAIN = "moen_sump_pump"
 
+# A water reading older than this is stale. A working monitor reports a fresh
+# distance on every poll (at most every 300 s), so this allows three missed polls.
+WATER_READING_MAX_AGE = 900  # seconds
+
 # Sensor Types
 SENSOR_WATER_LEVEL = "water_level"
 SENSOR_TEMPERATURE = "temperature"

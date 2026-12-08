@@ -9,10 +9,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import MoenFloNABDataUpdateCoordinator
 from .const import DOMAIN
+from .entity import MoenFloNABEntity, async_setup_device_entities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,24 +24,21 @@ async def async_setup_entry(
 ) -> None:
     """Set up Moen Flo NAB update entities."""
     coordinator: MoenFloNABDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
-
-    entities = []
-    for device_duid, device_data in coordinator.data.items():
-        device_info = device_data.get("info", {})
-        location_name = device_data.get("locationName")
-        base_name = device_info.get("nickname", f"Sump Pump {device_duid[:8]}")
-        device_name = f"{location_name} {base_name}" if location_name else base_name
-        entities.append(MoenFloNABFirmwareUpdate(coordinator, device_duid, device_name))
-
-    async_add_entities(entities)
+    async_setup_device_entities(
+        coordinator,
+        entry,
+        async_add_entities,
+        lambda coord, duid, name, _data: [MoenFloNABFirmwareUpdate(coord, duid, name)],
+    )
 
 
-class MoenFloNABFirmwareUpdate(CoordinatorEntity, UpdateEntity):
+class MoenFloNABFirmwareUpdate(MoenFloNABEntity, UpdateEntity):
     """Firmware update entity for Moen Flo NAB devices."""
 
     _attr_entity_category = EntityCategory.CONFIG
     _attr_supported_features = UpdateEntityFeature(0)
     _attr_title = "Moen Sump Pump Firmware"
+    _requires_online = False
 
     def __init__(
         self,
@@ -50,28 +47,9 @@ class MoenFloNABFirmwareUpdate(CoordinatorEntity, UpdateEntity):
         device_name: str,
     ) -> None:
         """Initialize the update entity."""
-        super().__init__(coordinator)
-        self.device_duid = device_duid
-        self.device_name = device_name
+        super().__init__(coordinator, device_duid, device_name)
         self._attr_unique_id = f"{device_duid}_firmware_update"
         self._attr_name = f"{device_name} Firmware"
-
-    @property
-    def device_data(self) -> dict[str, Any]:
-        """Get device data from coordinator."""
-        return self.coordinator.data.get(self.device_duid, {})
-
-    @property
-    def device_info(self):
-        """Return device info."""
-        info = self.device_data.get("info", {})
-        return {
-            "identifiers": {(DOMAIN, self.device_duid)},
-            "name": self.device_name,
-            "manufacturer": "Moen",
-            "model": "Moen Smart Sump Pump Monitor",
-            "sw_version": info.get("firmwareVersion"),
-        }
 
     @property
     def installed_version(self) -> str | None:

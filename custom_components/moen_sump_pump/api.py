@@ -4,8 +4,10 @@ import asyncio
 import json
 import logging
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional, List, Callable
+
+_LOGGER = logging.getLogger(__name__)
 
 try:
     import boto3
@@ -15,8 +17,6 @@ try:
 except ImportError:
     MQTT_AVAILABLE = False
     _LOGGER.warning("MQTT libraries not available, using REST API only")
-
-_LOGGER = logging.getLogger(__name__)
 
 # API Constants
 AUTH_URL = "https://4j1gkf0vji.execute-api.us-east-2.amazonaws.com/prod/v1/oauth2/token"
@@ -870,6 +870,7 @@ class MoenFloNABMqttClient:
         self._shadow_callbacks: List[Callable[[Dict[str, Any]], None]] = []
         self._connected = False
         self._last_shadow_data: Optional[Dict[str, Any]] = None
+        self._last_reading_time: Optional[datetime] = None
         self._credentials_expiry: Optional[datetime] = None
 
     def _get_aws_credentials(self) -> Dict[str, str]:
@@ -1042,6 +1043,18 @@ class MoenFloNABMqttClient:
                 merged = _merge_reported(self._last_shadow_data, reported)
             self._last_shadow_data = merged
 
+            # AWS IoT records when each reported field was last written
+            # (metadata.reported.<field>.timestamp, Unix seconds). The water
+            # distance is rewritten on every reading, so its timestamp is the
+            # time of the device's last reading.
+            reading_meta = (
+                data.get("metadata", {}).get("reported", {}).get("crockTofDistance")
+            )
+            if isinstance(reading_meta, dict) and reading_meta.get("timestamp"):
+                reading_time = datetime.fromtimestamp(reading_meta["timestamp"], timezone.utc)
+                if self._last_reading_time is None or reading_time > self._last_reading_time:
+                    self._last_reading_time = reading_time
+
             # Call all registered callbacks
             for callback in self._shadow_callbacks:
                 try:
@@ -1137,6 +1150,11 @@ class MoenFloNABMqttClient:
     def last_shadow_data(self) -> Optional[Dict[str, Any]]:
         """Get the last received shadow data."""
         return self._last_shadow_data
+
+    @property
+    def last_reading_time(self) -> Optional[datetime]:
+        """Return when the device last reported a water distance (UTC)."""
+        return self._last_reading_time
 
     @property
     def is_connected(self) -> bool:

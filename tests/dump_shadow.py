@@ -129,6 +129,15 @@ async def main():
             print("\nFull shadow state (state.reported):")
             reported = shadow_data['full'].get('state', {}).get('reported', {})
             print(json.dumps(reported, indent=2))
+            # AWS IoT keeps a per-field "last reported" time (Unix s) in
+            # metadata.reported; it shows when the device last sent each field.
+            full = shadow_data['full']
+            print(f"\nShadow keys: {sorted(full)}  timestamp={full.get('timestamp')}")
+            meta = full.get('metadata', {}).get('reported', {})
+            for field in ("crockTofDistance", "wifiRssi", "batteryPercentage", "connected", "powerSource"):
+                ts = meta.get(field, {}).get('timestamp') if isinstance(meta.get(field), dict) else None
+                when = datetime.fromtimestamp(ts).isoformat() if ts else None
+                print(f"  metadata.reported.{field}.timestamp = {ts} ({when})")
         except asyncio.TimeoutError:
             print("Timed out waiting for shadow response")
 

@@ -1,0 +1,40 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Moen Smart Sump Pump Monitor Setup",
+        "description": "Enter your Moen account credentials",
+        "data": {
+          "username": "Email",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Invalid username or password",
+      "unknown": "An unknown error occurred"
+    },
+    "abort": {
+      "already_configured": "This account is already configured"
+    }
+  },
+  "issues": {
+    "device_removed": {
+      "title": "{name} is no longer in your Moen account",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "{name} is no longer in your Moen account",
+            "description": "Home Assistant no longer receives data for {name}, so its entities are unavailable.\n\nIf you set this monitor up again in the Moen app, choose its new device to move these entities onto it. That keeps the entity IDs, history and settings, and replaces the duplicate entities created for the new device. Otherwise, delete this device.",
+            "data": {
+              "action": "Action"
+            }
+          }
+        },
+        "abort": {
+          "device_gone": "This device has already been removed or is back in your Moen account."
+        }
+      }
+    }
+  }
+}
