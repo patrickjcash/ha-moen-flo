@@ -5,6 +5,23 @@ All notable changes to the Moen Flo NAB Home Assistant Integration will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-08
+
+Promotes 2.5.0b1 and 2.5.0b2 to production. See those entries below for details.
+
+### Added
+- **Alerts on the Maintenance dashboard** (#13): Critical Alerts is enabled by default, and the new **Active Alert** sensor lists every active alert as text, with the full list and a `count` in its attributes.
+- **Device lifecycle** (#9, #10): monitors added to the Moen account appear without a reload, a re-added monitor takes over its old device and entities instead of making `_2` duplicates, a Repairs issue covers devices that left the account, and those devices can be deleted from the device page.
+- **Last Reading sensor** (#11) and dark theme brand images.
+
+### Fixed
+- **Cleared alerts counted as active** (#13).
+- **Offline monitor showed old readings as current** (#11): readings are unavailable while Moen reports the monitor disconnected.
+- **Device removed from the account reported false states** (#12), such as AC power off.
+
+### Removed
+- **Active Alerts count sensor**. **Breaking:** switch automations, scripts and dashboards to `binary_sensor.{device}_critical_alerts` or `sensor.{device}_active_alert` (the count is its `count` attribute).
+
 ## [2.5.0b2] - 2026-12-08
 
 ### Changed
