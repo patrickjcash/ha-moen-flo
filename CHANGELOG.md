@@ -5,6 +5,14 @@ All notable changes to the Moen Flo NAB Home Assistant Integration will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0b2] - 2026-12-08
+
+### Changed
+- **Active Alert lists every active alert**: the state now shows each active critical and warning alert, most severe first (for example "Main Pump Failed, Backup Pump Failed"), instead of only the most severe one. Info alerts such as "Backup Test Scheduled" are left out of the text, as in the Moen app, but stay in the `alerts` attribute. A list longer than Home Assistant's 255-character state limit ends with "+N more". New attributes: `count` (active critical and warning alerts) and `recent_cleared_alerts` (up to 5 alerts whose condition has cleared).
+
+### Removed
+- **Active Alerts count sensor** (`sensor.{device}_active_alerts`): Critical Alerts (on/off, Maintenance dashboard) and Active Alert (what's wrong) now cover it, the way Genmon exposes generator alarms. The count is in Active Alert's `count` attribute. Its registry entry is deleted on setup. **Breaking:** automations, scripts and dashboards that use it need to switch to `binary_sensor.{device}_critical_alerts` or `sensor.{device}_active_alert`.
+
 ## [2.5.0b1] - 2026-12-07
 
 ### Added

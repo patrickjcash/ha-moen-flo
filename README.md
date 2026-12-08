@@ -28,7 +28,7 @@ A custom Home Assistant integration for the Moen Smart Sump Pump Monitor (model 
 
 🧹 **Cleaner UI out of the box**
 
-- Operational sensors (Active Alerts, Last/Next Pump Cycle, Water Level, Temperature, Humidity, Water Detection) enabled by default
+- Operational sensors (Critical Alerts, Active Alert, Last/Next Pump Cycle, Water Level, Temperature, Humidity, Water Detection) enabled by default
 - Diagnostic and configuration sensors hidden by default — enable only what you need
 
 See the [CHANGELOG](CHANGELOG.md) for complete details.
@@ -37,8 +37,7 @@ See the [CHANGELOG](CHANGELOG.md) for complete details.
 
 ### Sensors (enabled by default)
 - **Critical Alerts** - Problem binary sensor, ON while a critical alert is active; puts the monitor on Home Assistant's Maintenance dashboard
-- **Active Alert** - The most severe active alert as text (e.g. "Water Level Sensor Communication Lost"), or "None"
-- **Active Alerts** - Count of active critical and warning alerts; attributes include the full alert list with severity and timestamps
+- **Active Alert** - Every active critical and warning alert as text, most severe first (e.g. "Main Pump Failed, Backup Pump Failed"), or "None"; attributes include the full alert list with severity and timestamps
 - **Last Pump Cycle** - Timestamp of the last pump cycle with detailed water in/out data
 - **Next Pump Cycle** - Timestamp of the Moen backend's estimated next cycle
 - **Water Level** - Basin fullness percentage (0–100%)
@@ -169,7 +168,8 @@ The integration will automatically discover your devices and create all sensors.
 After setup, verify all entities are created:
 
 **Sensors (enabled by default):**
-- `sensor.{device}_active_alerts`
+- `binary_sensor.{device}_critical_alerts`
+- `sensor.{device}_active_alert`
 - `sensor.{device}_last_pump_cycle`
 - `sensor.{device}_next_pump_cycle`
 - `sensor.{device}_water_level`
@@ -227,14 +227,13 @@ When water contacts the sensing cable, the sensor will turn ON and remain ON unt
 An alert counts as active while its condition is occurring, whether or not you've acknowledged it in the Moen app. Once the condition clears it stops counting, even if it's still in the app's list. Suppressed alerts don't count.
 
 - **Critical Alerts** turns ON while a critical alert is active. It is a `problem` sensor, so the monitor shows up on Home Assistant's Maintenance dashboard.
-- **Active Alert** shows the most severe active alert in plain English (for example "Main Pump Failed"), or "None".
-- **Active Alerts** counts the active critical and warning alerts.
+- **Active Alert** lists every active critical and warning alert in plain English, most severe first (for example "Main Pump Failed, Backup Pump Failed"), or "None". Info alerts such as "Backup Test Scheduled" are left out of the text, as in the Moen app. If the list is longer than Home Assistant's 255-character limit for a state, it ends with "+N more".
 
-The sensor attributes provide detailed information about all active and recent inactive alerts, including:
-- Alert timestamps
-- Alert IDs and descriptions
-- Full alert state information
-- Up to 5 recent inactive alerts for historical context
+The Active Alert attributes give the details:
+- `count`: number of active critical and warning alerts
+- `alerts`: every active alert (info included) with its ID, description, severity, timestamp and state
+- `severity`, `alert_id`, `since`: the most severe alert
+- `recent_cleared_alerts`: up to 5 alerts whose condition has cleared, for context
 
 **Confirmed Alert Codes:**
 - 218: Backup Test Scheduled (info, `dismiss: false`)
@@ -326,35 +325,27 @@ automation:
       - service: notify.mobile_app
         data:
           title: "⚠️ Sump Pump Alert!"
-          message: "{{ states('sensor.sump_pump_last_alert') }}"
+          message: "{{ states('sensor.sump_pump_active_alert') }}"
           data:
             priority: high
 ```
 
-#### Example: Specific Alert Type (Pump Failure)
+#### Example: Critical Alert
 ```yaml
 automation:
-  - alias: "Pump Failure Critical Alert"
+  - alias: "Sump Pump Critical Alert"
     trigger:
       - platform: state
-        entity_id: sensor.sump_pump_last_alert
-    condition:
-      - condition: or
-        conditions:
-          - condition: state
-            entity_id: sensor.sump_pump_last_alert
-            state: "Primary Pump Failed"
-          - condition: state
-            entity_id: sensor.sump_pump_last_alert
-            state: "Backup Pump Failed"
+        entity_id: binary_sensor.sump_pump_critical_alerts
+        to: "on"
     action:
       - service: notify.mobile_app
         data:
-          title: "🚨 PUMP FAILURE!"
-          message: "{{ states('sensor.sump_pump_last_alert') }} - Check immediately!"
+          title: "🚨 Sump pump problem"
+          message: "{{ states('sensor.sump_pump_active_alert') }} - Check immediately!"
           data:
             priority: high
-            tag: "pump_failure"
+            tag: "sump_critical"
 ```
 
 #### Example: Water Detection Alert

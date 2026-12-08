@@ -69,6 +69,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN][entry.entry_id] = coordinator
 
     await coordinator.async_enable_critical_alerts(entry)
+    async_remove_retired_entities(hass, entry)
 
     # Reconcile the device registry with the Moen account now and after every
     # poll. Registered before the platforms' listeners, so a re-added monitor is
@@ -122,6 +123,23 @@ def _registry_devices_by_duid(
             if domain == DOMAIN:
                 devices[ident] = device
     return devices
+
+
+# Unique ID suffixes of entities the integration no longer provides. Their
+# registry entries are deleted on setup so they don't linger as "not provided".
+#   _last_alert: the Active Alerts count, replaced in 2.5.0b2 by the Active
+#   Alert sensor, which now lists every active alert.
+RETIRED_UNIQUE_ID_SUFFIXES = ("_last_alert",)
+
+
+@callback
+def async_remove_retired_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete registry entries for entities the integration no longer creates."""
+    ent_reg = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
+        if entity.platform == DOMAIN and entity.unique_id.endswith(RETIRED_UNIQUE_ID_SUFFIXES):
+            ent_reg.async_remove(entity.entity_id)
+            _LOGGER.info("Removed retired entity %s", entity.entity_id)
 
 
 @callback
