@@ -6,7 +6,7 @@
 ![License](https://img.shields.io/github/license/patrickjcash/ha-moen-flo?style=for-the-badge)
 ![IoT Class](https://img.shields.io/badge/IoT%20Class-Cloud%20Polling-blue.svg?style=for-the-badge)
 
-A custom Home Assistant integration for the Moen Smart Sump Pump Monitor (model S2000ESUSA): water level, pump cycles, alerts, temperature, humidity, battery and connectivity.
+A custom Home Assistant integration for the Moen Smart Sump Pump Monitor (models S2000ESUSA and S2000ESCAN): water level, pump cycles, alerts, temperature, humidity, battery and connectivity.
 
 > **Note:** This device was previously branded as "Moen Flo Smart Sump Pump Monitor". The product line has been rebranded to simply "Moen Smart Sump Pump Monitor".
 
@@ -81,7 +81,7 @@ Long-term statistics of the water pumped out, per cycle: total, primary pump onl
 
 ### Prerequisites
 - Home Assistant 2025.11 or newer
-- A Moen Smart Sump Pump Monitor (S2000ESUSA) registered to your Moen account
+- A Moen Smart Sump Pump Monitor (S2000ESUSA, or S2000ESCAN in Canada) registered to your Moen account
 - Your Moen account email and password
 
 ### Method 1: Marketplace (Recommended)
@@ -311,7 +311,11 @@ Some Moen alerts can't be dismissed and only clear when the condition is fixed. 
 
 ## Supported Devices
 
-This integration is designed for the **Moen Smart Sump Pump Monitor (model S2000ESUSA)**. It will not work with:
+This integration is designed for the **Moen Smart Sump Pump Monitor**:
+- **S2000ESUSA** (US)
+- **S2000ESCAN** (Canada), confirmed working by a user in [#4](https://github.com/patrickjcash/ha-moen-flo/issues/4)
+
+It will not work with:
 - Moen Smart Water Monitor (different API)
 - Moen Smart Water Shutoff (different API)
 - Other Flo-branded water devices (different API)
