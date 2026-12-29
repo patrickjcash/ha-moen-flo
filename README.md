@@ -55,7 +55,7 @@ See the [CHANGELOG](CHANGELOG.md) for complete details.
 ### Diagnostic sensors (enabled by default)
 - **Battery** - Monitor battery percentage
 - **WiFi Signal** - WiFi signal strength in dBm
-- **Connectivity** - Whether Moen reports the monitor online
+- **Connectivity** - Whether the monitor is online: off when Moen reports it disconnected and its last water reading is over 15 minutes old
 - **AC Power** - ON on mains power, OFF when running on its battery
 - **Last Reading** - When the monitor last reported a water level reading
 

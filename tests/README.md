@@ -137,6 +137,16 @@ python tests/test_reset_pump_status.py
 
 ---
 
+### test_offline_rule.py
+**Purpose**: Check that the integration's offline rule is right for each live monitor, including when Moen's `connected` flag is stuck at false
+
+**Usage**:
+```bash
+python tests/test_offline_rule.py [--wait 340]
+```
+
+Read-only. Needs the Home Assistant integration running, since its polling triggers the new readings the script waits for.
+
 ### test_estimated_next_cycle.py
 Compares `estimatedNextRun` vs `now + estimatedTimeUntilNextRunMS` accuracy.
 
