@@ -16,7 +16,12 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import MoenFloNABDataUpdateCoordinator
 from .const import DOMAIN
-from .entity import MoenFloNABEntity, active_alerts, async_setup_device_entities
+from .entity import (
+    MoenFloNABEntity,
+    active_alerts,
+    async_setup_device_entities,
+    device_is_offline,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -92,8 +97,9 @@ class MoenFloNABConnectivitySensor(MoenFloNABBinarySensorBase):
     @property
     def is_on(self) -> bool | None:
         """Return true if device is connected."""
-        connected = self.device_data.get("info", {}).get("connected")
-        return None if connected is None else bool(connected)
+        if self.device_data.get("info", {}).get("connected") is None:
+            return None
+        return not device_is_offline(self.device_data)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

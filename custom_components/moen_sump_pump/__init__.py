@@ -413,6 +413,10 @@ class MoenFloNABDataUpdateCoordinator(DataUpdateCoordinator):
                     "locationId": location_id,
                     "locationName": location_name,
                     "info": device,
+                    # Newest reading time seen on any poll. Unlike last_reading
+                    # it survives polls that get no MQTT data, so
+                    # device_is_offline() can still judge a stuck connected flag.
+                    "last_reported": (self.data or {}).get(device_duid, {}).get("last_reported"),
                 }
 
                 # Get/create MQTT client for this device
@@ -492,6 +496,8 @@ class MoenFloNABDataUpdateCoordinator(DataUpdateCoordinator):
                             )
 
                             device_data["last_reading"] = mqtt_client.last_reading_time
+                            if mqtt_client.last_reading_time is not None:
+                                device_data["last_reported"] = mqtt_client.last_reading_time
 
                             # Track water distance for threshold calculation.
                             # -1 means the monitor can't read its water sensor;

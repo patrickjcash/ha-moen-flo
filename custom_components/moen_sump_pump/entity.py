@@ -29,8 +29,18 @@ def device_display_name(device_duid: str, device_data: dict[str, Any]) -> str:
 
 
 def device_is_offline(device_data: dict[str, Any]) -> bool:
-    """Return True when Moen reports the monitor as disconnected from its cloud."""
-    return device_data.get("info", {}).get("connected") is False
+    """Return True when the monitor is disconnected from Moen's cloud.
+
+    Moen's connected flag can stick at false after a quick reconnect while the
+    monitor keeps reporting, so a recent water reading overrules it.
+    """
+    if device_data.get("info", {}).get("connected") is not False:
+        return False
+    last_reported = device_data.get("last_reported")
+    if last_reported is None:
+        return True
+    age = (datetime.now(timezone.utc) - last_reported).total_seconds()
+    return age > WATER_READING_MAX_AGE
 
 
 def water_reading_is_valid(device_data: dict[str, Any]) -> bool:
