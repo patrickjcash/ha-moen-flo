@@ -54,7 +54,7 @@ See the [CHANGELOG](CHANGELOG.md) for complete details.
 
 ### Diagnostic sensors (enabled by default)
 - **Battery** - Monitor battery percentage
-- **WiFi Signal** - WiFi signal strength in dBm
+- **WiFi Signal** - WiFi signal strength in dBm, as last reported by the monitor; it can stay the same for days
 - **Connectivity** - Whether the monitor is online: off when Moen reports it disconnected and its last water reading is over 15 minutes old
 - **AC Power** - ON on mains power, OFF when running on its battery
 - **Last Reading** - When the monitor last reported a water level reading
@@ -298,7 +298,7 @@ The API uses "NAB" as the internal name for this device type. Endpoints, payload
 - Accounts with two-factor authentication are not supported
 
 ### Sensors Showing "Unknown" or "Unavailable"
-- Check that the monitor is online in the Moen app. Readings are unavailable while it's offline.
+- Check the **Last Reading** sensor. If it's more than 15 minutes old, the monitor may be offline; check its power and WiFi. The Moen app's online status can be wrong, so go by Last Reading first.
 - Water Level and Water Distance are unavailable while the monitor can't read its water level sensor (alert 301), or when the last reading is more than 15 minutes old
 - Water Level stays unknown until it has seen a few pump cycles
 
