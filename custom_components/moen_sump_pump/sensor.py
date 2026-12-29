@@ -672,15 +672,6 @@ class MoenFloNABWiFiSignalSensor(MoenFloNABSensorBase):
         self._attr_name = f"{device_name} WiFi Signal"
 
     @property
-    def available(self) -> bool:
-        """Return False whenever Moen's connected flag is false.
-
-        While that flag is stuck the signal strength stops updating too, even
-        though the monitor's other readings are current.
-        """
-        return super().available and self.device_data.get("info", {}).get("connected") is not False
-
-    @property
     def native_value(self) -> int | None:
         """Return the WiFi RSSI in dBm."""
         info = self.device_data.get("info", {})

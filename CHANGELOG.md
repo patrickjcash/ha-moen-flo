@@ -5,10 +5,15 @@ All notable changes to the Moen Flo NAB Home Assistant Integration will be docum
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.2b2] - 2026-12-29
+
+### Fixed
+- **WiFi Signal unavailable on a working monitor**: 2.5.2b1 hid WiFi Signal while Moen's `connected` flag was stuck at false, on the assumption that Moen stops updating it. Monitors only report signal strength occasionally, and the same value for days is normal, so it now follows the same offline rule as the other readings and shows the last reported value.
+
 ## [2.5.2b1] - 2026-12-29
 
 ### Fixed
-- **Working monitor shown as offline**: Moen's `connected` flag can stick at false after a quick reconnect while the monitor keeps reporting, which left its readings unavailable for days. A monitor now counts as offline only when Moen reports it disconnected and its last water reading is more than 15 minutes old. Connectivity follows the same rule. WiFi Signal stays unavailable while the flag is false, because Moen stops updating it.
+- **Working monitor shown as offline**: Moen's `connected` flag can stick at false after a quick reconnect while the monitor keeps reporting, which left its readings unavailable for days. A monitor now counts as offline only when Moen reports it disconnected and its last water reading is more than 15 minutes old. Connectivity follows the same rule. WiFi Signal stays unavailable while the flag is false (changed in 2.5.2b2).
 
 ### Changed
 - After a real disconnect, readings become unavailable and Connectivity turns off once the last water reading is 15 minutes old, instead of on the next poll.
